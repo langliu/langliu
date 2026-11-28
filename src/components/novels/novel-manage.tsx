@@ -5,9 +5,9 @@ import { useState } from 'react'
 
 import { ChapterGroup } from '~/components/novels/chapter-group'
 import { ConfirmDialog } from '~/components/novels/confirm-dialog'
+import { ImportSheet } from '~/components/novels/import-sheet'
 import { NovelCover } from '~/components/novels/novel-cover'
 import { NovelForm } from '~/components/novels/novel-form'
-import { TxtImport } from '~/components/novels/txt-import'
 import { VolumeForm } from '~/components/novels/volume-form'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -125,7 +125,7 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
             </Button>
             <Button size='sm' variant='outline' onClick={() => setImportOpen(true)}>
               <FileUp />
-              导入 TXT
+              导入
             </Button>
             <Button size='sm' onClick={() => openNewChapter()}>
               <Plus />
@@ -248,7 +248,12 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
         onSaved={() => router.invalidate()}
       />
 
-      <TxtImport detail={detail} open={importOpen} onOpenChange={setImportOpen} />
+      <ImportSheet
+        novel={detail}
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => void router.invalidate()}
+      />
 
       <VolumeForm
         open={volumeForm.open}
