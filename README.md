@@ -37,6 +37,8 @@ pnpm dev
 
 打开 http://localhost:3000 ，首次进入登录页可创建第一个账号。本地 D1/R2 状态存放在 `.void/`（不进 Git）。
 
+`.env` 里的 `BETTER_AUTH_URL` 写 `http://localhost:3000` 即可；3000 被占用时 Vite 会自动换端口（终端里会打印实际地址），本地登录按请求地址放行，不受影响。
+
 其余脚本：`pnpm typecheck`、`pnpm lint`、`pnpm check`、`pnpm build`、`pnpm cf-typegen`（= `void prepare`，改了 `void.config.ts` 或 `src/env.ts` 后重跑）。
 
 ## 远程资源与部署

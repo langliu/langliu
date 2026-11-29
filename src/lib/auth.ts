@@ -6,10 +6,19 @@ import { env } from 'void/env'
 import { getDb } from './db'
 import * as schema from './schema'
 
+const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1):\d+$/
+
 export function getAuth() {
   return betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
+    // 本地开发的端口不固定（3000 被占用时 Vite 会往后顺延），按请求地址放行 localhost，
+    // 否则登录会报 Invalid origin；线上仍然只认 BETTER_AUTH_URL
+    trustedOrigins: (request) => {
+      if (!import.meta.env.DEV || !request) return []
+      const { protocol, host } = new URL(request.url)
+      return protocol === 'http:' && LOCAL_HOST.test(host) ? [`${protocol}//${host}`] : []
+    },
     database: drizzleAdapter(getDb(), {
       provider: 'sqlite',
       schema,
