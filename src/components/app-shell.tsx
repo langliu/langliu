@@ -11,6 +11,7 @@ import {
   LogIn,
   LogOut,
   MapIcon,
+  PanelsTopLeft,
 } from 'lucide-react'
 import { type ComponentProps, type CSSProperties, type ReactNode, useEffect, useState } from 'react'
 
@@ -39,13 +40,22 @@ import type { NavCategory } from '~/lib/nav'
 import type { NovelStatus, NovelSummary } from '~/lib/novel-utils'
 import { cn } from '~/lib/utils'
 
-type AppKey = 'nav' | 'novels' | 'plan'
+type AppKey = 'nav' | 'novels' | 'plan' | 'video'
+
+type PlanProjectLink = { id: string; name: string; taskCount?: number }
 
 const APP_ITEMS = [
   { key: 'nav' as const, label: '个人导航', shortLabel: '导航', icon: Compass, authOnly: true },
   { key: 'novels' as const, label: '小说书架', shortLabel: '小说', icon: BookOpen, authOnly: true },
   {
     key: 'plan' as const,
+    label: '项目管理',
+    shortLabel: '项目',
+    icon: PanelsTopLeft,
+    authOnly: true,
+  },
+  {
+    key: 'video' as const,
     label: '影视导航',
     shortLabel: '影视',
     icon: Clapperboard,
@@ -83,18 +93,20 @@ export function AppShell({
   email,
   board = [],
   novels = [],
+  projects = [],
   children,
 }: {
-  /** 未登录访问公开页（如 /plan）时为 null */
+  /** 未登录访问公开页（如 /video）时为 null */
   email: string | null
   board?: NavCategory[]
   novels?: NovelSummary[]
+  projects?: PlanProjectLink[]
   children: ReactNode
 }) {
   return (
     <TooltipProvider delay={150}>
       <SidebarProvider style={DUAL_SIDEBAR_STYLE}>
-        <AppSidebar email={email} board={board} novels={novels} />
+        <AppSidebar email={email} board={board} novels={novels} projects={projects} />
         <SidebarInset className='app-canvas-glow relative overflow-x-clip border border-border/50 md:shadow-2xl'>
           {children}
         </SidebarInset>
@@ -154,10 +166,12 @@ function AppSidebar({
   email,
   board,
   novels,
+  projects,
 }: {
   email: string | null
   board: NavCategory[]
   novels: NovelSummary[]
+  projects: PlanProjectLink[]
 }) {
   const router = useRouter()
   const { isMobile, setOpen, setOpenMobile } = useSidebar()
@@ -169,8 +183,15 @@ function AppSidebar({
     }),
   })
 
-  const onPlan = pathname.startsWith('/plan')
-  const routeApp: AppKey = pathname.startsWith('/novels') ? 'novels' : onPlan ? 'plan' : 'nav'
+  const onVideo = pathname === '/video'
+  const onPlan = pathname === '/plan'
+  const routeApp: AppKey = pathname.startsWith('/novels')
+    ? 'novels'
+    : onVideo
+      ? 'video'
+      : onPlan
+        ? 'plan'
+        : 'nav'
   const [selectedApp, setSelectedApp] = useState<AppKey>(routeApp)
   const [liveHash, setLiveHash] = useState(() => hash.replace(/^#/, ''))
 
@@ -179,7 +200,7 @@ function AppSidebar({
     setSelectedApp(routeApp)
   }, [routeApp])
 
-  // 监听页内锚点变化（/plan 分类跳转走原生 <a> 锚点，需要监听 hashchange 实时同步高亮）
+  // 监听页内锚点变化（/video 分类跳转走原生 <a> 锚点，需要监听 hashchange 实时同步高亮）
   useEffect(() => {
     setLiveHash(hash.replace(/^#/, ''))
     function onHashChange() {
@@ -190,9 +211,14 @@ function AppSidebar({
   }, [hash])
 
   const visibleApps = email ? APP_ITEMS : APP_ITEMS.filter((item) => !item.authOnly)
-  const rawCat = new URLSearchParams(searchStr).get('cat')
+  const search = new URLSearchParams(searchStr)
+  const rawCat = search.get('cat')
+  const rawProject = search.get('project')
+  const activeProject = projects.some(({ id }) => id === rawProject) ? rawProject : null
   const activeCat = rawCat && board.some((cat) => cat.id === rawCat) ? rawCat : null
   const totalLinks = board.reduce((total, cat) => total + countLinks(cat), 0)
+  const hasProjectCounts = projects.some((project) => project.taskCount !== undefined)
+  const totalPlanTasks = projects.reduce((total, project) => total + (project.taskCount ?? 0), 0)
   const userName = email ? email.split('@')[0] || email : null
   const userInitial = email ? email.trim().charAt(0).toUpperCase() : null
 
@@ -220,11 +246,24 @@ function AppSidebar({
       ? `${board.length} 个分类 · ${totalLinks} 个站点`
       : selectedApp === 'novels'
         ? `${novels.length} 本收藏`
-        : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
+        : selectedApp === 'plan'
+          ? onPlan
+            ? hasProjectCounts
+              ? `${projects.length} 个项目 · ${totalPlanTasks} 项任务`
+              : `${projects.length} 个项目`
+            : '个人工作台'
+          : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
 
-  // 跨过 /plan 边界时走整页跳转：影视导航带有可选统计脚本，不与个人导航/小说共享页面上下文
+  // 影视导航单独加载可选统计脚本，跨过 /video 边界时走整页跳转。
+  const renderPlanLink = (project?: string) =>
+    onVideo ? (
+      <FullPageLink href='/plan' onClick={closeMobile} />
+    ) : (
+      <Link to='/plan' search={project ? { project } : {}} onClick={closeMobile} />
+    )
+
   const renderNavLink = (catId?: string) =>
-    onPlan ? (
+    onVideo ? (
       <FullPageLink
         href={catId ? `/?cat=${encodeURIComponent(catId)}` : '/'}
         onClick={closeMobile}
@@ -234,7 +273,7 @@ function AppSidebar({
     )
 
   const renderNovelsLink = (novelId?: string) =>
-    onPlan ? (
+    onVideo ? (
       <FullPageLink href={novelId ? `/novels/${novelId}` : '/novels'} onClick={closeMobile} />
     ) : novelId ? (
       <Link to='/novels/$novelId' params={{ novelId }} onClick={closeMobile} />
@@ -259,7 +298,7 @@ function AppSidebar({
                   tooltip={{ children: 'langliu', hidden: isMobile }}
                   render={
                     email ? (
-                      onPlan ? (
+                      onVideo ? (
                         <FullPageLink href='/' onClick={closeMobile} />
                       ) : (
                         <Link
@@ -272,7 +311,7 @@ function AppSidebar({
                         />
                       )
                     ) : (
-                      <FullPageLink href='/plan' onClick={closeMobile} />
+                      <FullPageLink href='/video' onClick={closeMobile} />
                     )
                   }
                 >
@@ -516,25 +555,80 @@ function AppSidebar({
                       <SidebarMenu className='gap-0.5'>
                         <SidebarMenuItem>
                           <SidebarMenuButton
+                            render={renderPlanLink()}
+                            isActive={onPlan && !activeProject}
+                            className={navButtonClass}
+                          >
+                            <LayoutGrid />
+                            <span className='truncate'>全部任务</span>
+                            {hasProjectCounts ? (
+                              <CountPill count={totalPlanTasks} active={onPlan && !activeProject} />
+                            ) : null}
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+
+                  {projects.length > 0 ? (
+                    <SidebarGroup className='p-0'>
+                      <SidebarGroupLabel className='h-6 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground/55'>
+                        我的项目
+                      </SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu className='gap-0.5'>
+                          {projects.map((project) => {
+                            const isActive = onPlan && activeProject === project.id
+                            return (
+                              <SidebarMenuItem key={project.id}>
+                                <SidebarMenuButton
+                                  render={renderPlanLink(project.id)}
+                                  isActive={isActive}
+                                  className={navButtonClass}
+                                  title={project.name}
+                                >
+                                  <Folder />
+                                  <span className='truncate'>{project.name}</span>
+                                  {project.taskCount !== undefined ? (
+                                    <CountPill count={project.taskCount} active={isActive} />
+                                  ) : null}
+                                </SidebarMenuButton>
+                              </SidebarMenuItem>
+                            )
+                          })}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  ) : null}
+                </>
+              ) : null}
+
+              {selectedApp === 'video' ? (
+                <>
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        <SidebarMenuItem>
+                          <SidebarMenuButton
                             render={
                               <FullPageLink
-                                href={onPlan ? '#top' : '/plan'}
+                                href={onVideo ? '#top' : '/video'}
                                 onClick={() => {
-                                  if (onPlan) {
+                                  if (onVideo) {
                                     setLiveHash('top')
                                   }
                                   closeMobile()
                                 }}
                               />
                             }
-                            isActive={onPlan && (!liveHash || liveHash === 'top')}
+                            isActive={onVideo && (!liveHash || liveHash === 'top')}
                             className={navButtonClass}
                           >
                             <MapIcon />
                             <span className='truncate'>全部影视</span>
                             <CountPill
                               count={totalPlanResources}
-                              active={onPlan && (!liveHash || liveHash === 'top')}
+                              active={onVideo && (!liveHash || liveHash === 'top')}
                             />
                           </SidebarMenuButton>
                         </SidebarMenuItem>
@@ -549,16 +643,16 @@ function AppSidebar({
                     <SidebarGroupContent>
                       <SidebarMenu className='gap-0.5'>
                         {planNavItems.map((item) => {
-                          const isActive = onPlan && liveHash === item.id
+                          const isActive = onVideo && liveHash === item.id
                           const count = planSectionCounts.get(item.id) ?? 0
                           return (
                             <SidebarMenuItem key={item.id}>
                               <SidebarMenuButton
                                 render={
                                   <FullPageLink
-                                    href={onPlan ? `#${item.id}` : `/plan#${item.id}`}
+                                    href={onVideo ? `#${item.id}` : `/video#${item.id}`}
                                     onClick={() => {
-                                      if (onPlan) {
+                                      if (onVideo) {
                                         setLiveHash(item.id)
                                       }
                                       closeMobile()
@@ -629,7 +723,7 @@ function AppSidebar({
                 </div>
                 <div className='min-w-0 flex-1'>
                   <p className='text-xs font-medium text-foreground'>登录工作台</p>
-                  <p className='text-[11px] text-muted-foreground/75'>管理导航与小说书架</p>
+                  <p className='text-[11px] text-muted-foreground/75'>管理导航、小说与项目</p>
                 </div>
                 <ArrowRight className='size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand' />
               </a>

@@ -15,7 +15,7 @@ import { listNovels } from '~/lib/novels'
 import { getSession } from '~/lib/session'
 import { cn } from '~/lib/utils'
 
-export const Route = createFileRoute('/plan')({
+export const Route = createFileRoute('/video')({
   loader: async () => {
     const [analytics, session] = await Promise.all([getAnalyticsConfig(), getSession()])
     if (!session) {
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/plan')({
     ],
     scripts: loaderData ? analyticsScripts(loaderData.analytics) : [],
   }),
-  component: PlanPage,
+  component: VideoPage,
 })
 
 const totalResources = plan.reduce((total, section) => total + section.data.length, 0)
@@ -43,7 +43,7 @@ const navIconMap = new Map<string, (typeof planNavItems)[number]['icon']>(
   planNavItems.map((item) => [item.id, item.icon]),
 )
 
-function PlanPage() {
+function VideoPage() {
   const { analytics, email, board, novels } = Route.useLoaderData()
   const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')

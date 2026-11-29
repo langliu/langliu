@@ -63,7 +63,7 @@ function LoginPage() {
         </Card>
 
         <a
-          href='/plan'
+          href='/video'
           className='inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card/60 px-3.5 py-1.5 text-xs text-muted-foreground backdrop-blur transition-colors hover:border-brand/40 hover:text-foreground'
         >
           <Clapperboard className='size-3.5 text-brand' />

@@ -38,7 +38,11 @@ function RootDocument({ children }: { children: ReactNode }) {
       <body>
         {children}
         <Toaster />
-        {import.meta.env.DEV ? <TanStackRouterDevtools position='bottom-right' /> : null}
+        {import.meta.env.DEV ? (
+          <div className='relative z-40'>
+            <TanStackRouterDevtools position='bottom-right' />
+          </div>
+        ) : null}
         <Scripts />
       </body>
     </html>
