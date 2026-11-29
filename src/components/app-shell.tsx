@@ -35,6 +35,7 @@ import { planNavItems } from '~/data/plan-nav'
 import { authClient } from '~/lib/auth-client'
 import type { NavCategory } from '~/lib/nav'
 import type { NovelSummary } from '~/lib/novel-utils'
+import { cn } from '~/lib/utils'
 
 type AppKey = 'nav' | 'novels' | 'plan'
 
@@ -44,7 +45,7 @@ const APP_ITEMS = [
   { key: 'plan' as const, label: '影视导航', icon: Clapperboard, authOnly: false },
 ] as const
 
-const DUAL_SIDEBAR_STYLE = { '--sidebar-width': '18rem' } as CSSProperties
+const DUAL_SIDEBAR_STYLE = { '--sidebar-width': '18.5rem' } as CSSProperties
 
 function countLinks(cat: NavCategory) {
   return cat.subcategories.reduce((total, sub) => total + sub.links.length, 0)
@@ -72,7 +73,9 @@ export function AppShell({
     <TooltipProvider delay={150}>
       <SidebarProvider style={DUAL_SIDEBAR_STYLE}>
         <AppSidebar email={email} board={board} novels={novels} />
-        <SidebarInset>{children}</SidebarInset>
+        <SidebarInset className='app-canvas-glow relative overflow-x-clip border border-border/50 md:shadow-2xl'>
+          {children}
+        </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
   )
@@ -89,18 +92,20 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className='sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b bg-background/80 px-4 backdrop-blur'>
-      <div className='flex min-w-0 items-center gap-2'>
-        <SidebarTrigger />
-        <Separator orientation='vertical' className='h-4' />
-        <div className='min-w-0'>
-          <h1 className='truncate text-sm font-medium'>{title}</h1>
+    <header className='sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border/60 bg-background/75 px-4 backdrop-blur-xl supports-backdrop-filter:bg-background/65 md:px-6'>
+      <div className='flex min-w-0 items-center gap-2.5'>
+        <SidebarTrigger className='text-muted-foreground transition-colors hover:text-foreground' />
+        <Separator orientation='vertical' className='h-4 bg-border/70' />
+        <div className='flex min-w-0 items-center gap-2.5'>
+          <h1 className='truncate text-sm font-semibold tracking-tight text-foreground'>{title}</h1>
           {description ? (
-            <p className='truncate text-xs text-muted-foreground'>{description}</p>
+            <span className='hidden truncate rounded-full border border-border/60 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums sm:inline-flex'>
+              {description}
+            </span>
           ) : null}
         </div>
       </div>
-      {actions}
+      {actions ? <div className='flex shrink-0 items-center gap-2'>{actions}</div> : null}
     </header>
   )
 }
@@ -138,6 +143,7 @@ function AppSidebar({
   const activeCat = rawCat && board.some((cat) => cat.id === rawCat) ? rawCat : null
   const activeHash = hash.replace(/^#/, '')
   const totalLinks = board.reduce((total, cat) => total + countLinks(cat), 0)
+  const userInitial = email ? email.trim().charAt(0).toUpperCase() : null
 
   const closeMobile = () => {
     if (isMobile) {
@@ -185,14 +191,14 @@ function AppSidebar({
         {/* 一级菜单：最左侧独立的纯图标栏 */}
         <Sidebar
           collapsible='none'
-          className='w-[calc(var(--sidebar-width-icon)+1px)]! shrink-0 border-r border-sidebar-border group-data-[collapsible=icon]:border-r-0'
+          className='w-[calc(var(--sidebar-width-icon)+1px)]! shrink-0 border-r border-sidebar-border/80 group-data-[collapsible=icon]:border-r-0'
         >
-          <SidebarHeader className='items-center p-2'>
+          <SidebarHeader className='items-center p-2 pt-2.5'>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   size='lg'
-                  className='size-8! justify-center p-0!'
+                  className='group/brand size-8! justify-center p-0! hover:bg-transparent'
                   tooltip={{ children: 'langliu', hidden: isMobile }}
                   render={
                     email ? (
@@ -213,7 +219,7 @@ function AppSidebar({
                     )
                   }
                 >
-                  <div className='flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>
+                  <div className='flex aspect-square size-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-indigo-400 text-brand-foreground shadow-md ring-1 shadow-brand/25 ring-white/20 transition-transform duration-200 group-hover/brand:scale-105 group-active/brand:scale-95'>
                     <Command className='size-4' />
                   </div>
                   <span className='sr-only'>langliu</span>
@@ -225,32 +231,59 @@ function AppSidebar({
           <SidebarContent>
             <SidebarGroup className='p-2'>
               <SidebarGroupContent>
-                <SidebarMenu className='gap-1.5'>
-                  {visibleApps.map((app) => (
-                    <SidebarMenuItem key={app.key}>
-                      <SidebarMenuButton
-                        isActive={selectedApp === app.key}
-                        onClick={() => selectApp(app.key)}
-                        className='size-8 justify-center p-0'
-                        tooltip={{ children: app.label, hidden: isMobile }}
-                      >
-                        <app.icon />
-                        <span className='sr-only'>{app.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
+                <SidebarMenu className='gap-2'>
+                  {visibleApps.map((app) => {
+                    const active = selectedApp === app.key
+                    return (
+                      <SidebarMenuItem key={app.key} className='relative flex justify-center'>
+                        <span
+                          aria-hidden='true'
+                          className={cn(
+                            'pointer-events-none absolute top-1/2 -left-2 w-0.5 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-200',
+                            active
+                              ? 'h-5 opacity-100 shadow-[0_0_8px_hsl(var(--brand))]'
+                              : 'h-0 opacity-0',
+                          )}
+                        />
+                        <SidebarMenuButton
+                          isActive={active}
+                          onClick={() => selectApp(app.key)}
+                          className={cn(
+                            'size-8 justify-center rounded-xl p-0 transition-all duration-200',
+                            active
+                              ? 'bg-brand/15! text-brand! ring-1 ring-brand/30'
+                              : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+                          )}
+                          tooltip={{ children: app.label, hidden: isMobile }}
+                        >
+                          <app.icon className='transition-transform duration-200 group-hover/menu-item:scale-105' />
+                          <span className='sr-only'>{app.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )
+                  })}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
 
-          <SidebarFooter className='items-center p-2'>
-            <SidebarMenu>
-              <SidebarMenuItem>
+          <SidebarFooter className='items-center gap-2 p-2 pb-2.5'>
+            <SidebarMenu className='gap-1.5'>
+              {userInitial ? (
+                <SidebarMenuItem className='flex justify-center'>
+                  <div
+                    title={email ?? undefined}
+                    className='flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand/25 to-violet-500/25 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'
+                  >
+                    {userInitial}
+                  </div>
+                </SidebarMenuItem>
+              ) : null}
+              <SidebarMenuItem className='flex justify-center'>
                 {email ? (
                   <SidebarMenuButton
                     onClick={signOut}
-                    className='size-8 justify-center p-0'
+                    className='size-8 justify-center rounded-xl p-0 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive'
                     tooltip={{ children: `登出（${email}）`, hidden: isMobile }}
                   >
                     <LogOut />
@@ -259,7 +292,7 @@ function AppSidebar({
                 ) : (
                   <SidebarMenuButton
                     render={<FullPageLink href='/login' />}
-                    className='size-8 justify-center p-0'
+                    className='size-8 justify-center rounded-xl p-0 text-muted-foreground transition-colors hover:bg-brand/15 hover:text-brand'
                     tooltip={{ children: '登录', hidden: isMobile }}
                   >
                     <LogIn />
@@ -276,33 +309,39 @@ function AppSidebar({
           collapsible='none'
           className='w-auto min-w-0 flex-1 group-data-[collapsible=icon]:hidden'
         >
-          <SidebarHeader className='h-12 flex-row items-center justify-between border-b border-sidebar-border px-3.5 py-0'>
-            <span className='truncate text-sm font-semibold text-foreground'>
-              {activeMeta.label}
-            </span>
-            <span className='text-xs text-muted-foreground tabular-nums'>
+          <SidebarHeader className='h-14 flex-row items-center justify-between border-b border-sidebar-border/80 px-3.5 py-0'>
+            <div className='flex min-w-0 items-center gap-2'>
+              <activeMeta.icon className='size-3.5 shrink-0 text-brand' />
+              <span className='truncate text-sm font-semibold tracking-tight text-foreground'>
+                {activeMeta.label}
+              </span>
+            </div>
+            <span className='rounded-full bg-sidebar-accent px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums'>
               {selectedApp === 'nav'
-                ? `${totalLinks} 个站点`
+                ? `${totalLinks} 站`
                 : selectedApp === 'novels'
                   ? `${novels.length} 本`
-                  : `${planNavItems.length} 个分类`}
+                  : `${planNavItems.length} 类`}
             </span>
           </SidebarHeader>
 
           <SidebarContent>
-            <SidebarGroup>
+            <SidebarGroup className='p-2'>
               <SidebarGroupContent>
-                <SidebarMenu className='gap-0.5'>
+                <SidebarMenu key={selectedApp} className='animate-slide-right gap-0.5'>
                   {selectedApp === 'nav' ? (
                     <>
                       <SidebarMenuItem>
                         <SidebarMenuButton
                           render={renderNavLink()}
                           isActive={pathname === '/' && !activeCat}
+                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                         >
-                          <LayoutGrid />
+                          <LayoutGrid className='text-muted-foreground group-data-active/menu-button:text-brand' />
                           <span>全部</span>
-                          <SidebarMenuBadge>{totalLinks}</SidebarMenuBadge>
+                          <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
+                            {totalLinks}
+                          </SidebarMenuBadge>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                       {board.map((cat) => (
@@ -310,10 +349,13 @@ function AppSidebar({
                           <SidebarMenuButton
                             render={renderNavLink(cat.id)}
                             isActive={pathname === '/' && activeCat === cat.id}
+                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                           >
                             <Folder />
                             <span>{cat.name}</span>
-                            <SidebarMenuBadge>{countLinks(cat)}</SidebarMenuBadge>
+                            <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
+                              {countLinks(cat)}
+                            </SidebarMenuBadge>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       ))}
@@ -326,10 +368,13 @@ function AppSidebar({
                         <SidebarMenuButton
                           render={renderNovelsLink()}
                           isActive={pathname === '/novels'}
+                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                         >
                           <Library />
                           <span>全部小说</span>
-                          <SidebarMenuBadge>{novels.length}</SidebarMenuBadge>
+                          <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
+                            {novels.length}
+                          </SidebarMenuBadge>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                       {novels.map((novel) => (
@@ -340,6 +385,7 @@ function AppSidebar({
                               pathname === `/novels/${novel.id}` ||
                               pathname.startsWith(`/novels/${novel.id}/`)
                             }
+                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                           >
                             <BookOpen />
                             <span className='truncate'>{novel.name}</span>
@@ -357,6 +403,7 @@ function AppSidebar({
                             <FullPageLink href={onPlan ? '#top' : '/plan'} onClick={closeMobile} />
                           }
                           isActive={onPlan && (!activeHash || activeHash === 'top')}
+                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                         >
                           <MapIcon />
                           <span>全部影视</span>
@@ -372,6 +419,7 @@ function AppSidebar({
                               />
                             }
                             isActive={onPlan && activeHash === item.id}
+                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
                           >
                             <item.icon />
                             <span>{item.title}</span>

@@ -1,8 +1,31 @@
-import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, List, Minus, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import {
+  ArrowDownUp,
+  ArrowLeft,
+  ArrowUp,
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Moon,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
 import { Separator } from '~/components/ui/separator'
 import {
   Sheet,
@@ -11,43 +34,538 @@ import {
   SheetHeader,
   SheetTitle,
 } from '~/components/ui/sheet'
+import { Switch } from '~/components/ui/switch'
+import { toast } from '~/components/ui/toast'
 import {
   type ChapterContent,
   type ChapterSummary,
   formatWords,
   type NovelDetail,
+  readingOrder,
 } from '~/lib/novel-utils'
 import { cn } from '~/lib/utils'
 
 const FONT_KEY = 'novel:font-size'
+const PREFS_KEY = 'novel:reader-prefs'
 const DEFAULT_FONT = 18
 const MIN_FONT = 14
 const MAX_FONT = 28
 
+type ReaderTheme = 'dark' | 'midnight' | 'sepia' | 'light' | 'forest'
+type SpacingOption = 'compact' | 'normal' | 'relaxed'
+type WidthOption = 'narrow' | 'standard' | 'wide'
+type FontFamilyOption = 'serif' | 'sans'
+
+type ReaderPrefs = {
+  theme: ReaderTheme
+  lineHeight: SpacingOption
+  paragraphSpacing: SpacingOption
+  width: WidthOption
+  fontFamily: FontFamilyOption
+  firstLineIndent: boolean
+  paperMode: boolean
+}
+
+type ReaderBookmark = {
+  id: string
+  chapterId: string
+  chapterIndex: number
+  chapterTitle: string
+  /** 0 - 1 之间的章节内滚动比例 */
+  scrollRatio: number
+  excerpt: string
+  createdAt: number
+}
+
+const DEFAULT_PREFS: ReaderPrefs = {
+  theme: 'dark',
+  lineHeight: 'normal',
+  paragraphSpacing: 'normal',
+  width: 'standard',
+  fontFamily: 'serif',
+  firstLineIndent: true,
+  paperMode: true,
+}
+
+const THEME_CONFIG: Record<
+  ReaderTheme,
+  {
+    label: string
+    isDark: boolean
+    swatch: string
+    page: string
+    paper: string
+    header: string
+    dock: string
+    article: string
+    muted: string
+    card: string
+  }
+> = {
+  dark: {
+    label: '深邃夜色',
+    isDark: true,
+    swatch: 'bg-[#121218] border-white/20',
+    page: 'bg-[#09090d] text-zinc-100',
+    paper: 'bg-[#111117] border-white/[0.07] shadow-[0_24px_80px_-32px_rgba(0,0,0,0.9)]',
+    header: 'border-white/[0.08] bg-[#0b0b10]/85 text-zinc-100',
+    dock: 'border-white/10 bg-[#14141c]/90 text-zinc-200 shadow-xl',
+    article: 'text-zinc-200/90',
+    muted: 'text-zinc-400',
+    card: 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]',
+  },
+  midnight: {
+    label: '墨蓝午夜',
+    isDark: true,
+    swatch: 'bg-[#131d33] border-sky-400/30',
+    page: 'bg-[#0b1120] text-slate-100',
+    paper: 'bg-[#11192c] border-sky-200/[0.08] shadow-[0_24px_80px_-32px_rgba(2,6,23,0.95)]',
+    header: 'border-sky-200/[0.08] bg-[#0b1120]/85 text-slate-100',
+    dock: 'border-sky-200/12 bg-[#131d33]/90 text-slate-200 shadow-xl',
+    article: 'text-slate-200/92',
+    muted: 'text-slate-400',
+    card: 'border-sky-200/[0.08] bg-sky-200/[0.03] hover:bg-sky-200/[0.07]',
+  },
+  sepia: {
+    label: '羊皮护眼',
+    isDark: false,
+    swatch: 'bg-[#f4ebd7] border-[#cbb893]',
+    page: 'bg-[#ebe1c9] text-[#3a2f21]',
+    paper: 'bg-[#f7f0e0] border-[#dfd2b6] shadow-[0_20px_60px_-28px_rgba(84,64,34,0.28)]',
+    header: 'border-[#dcd0b4] bg-[#f4ebd7]/88 text-[#3a2f21]',
+    dock: 'border-[#d6c8a8] bg-[#f7f0e0]/95 text-[#493b2a] shadow-lg',
+    article: 'text-[#362c1f]/95',
+    muted: 'text-[#7c6b55]',
+    card: 'border-[#dfd2b6] bg-[#efe5ce]/70 hover:bg-[#e8dcbf]',
+  },
+  light: {
+    label: '清爽纸白',
+    isDark: false,
+    swatch: 'bg-[#ffffff] border-zinc-300',
+    page: 'bg-[#f2f3f7] text-zinc-900',
+    paper: 'bg-white border-zinc-200/90 shadow-[0_20px_60px_-28px_rgba(15,23,42,0.14)]',
+    header: 'border-zinc-200/80 bg-white/88 text-zinc-900',
+    dock: 'border-zinc-200 bg-white/95 text-zinc-700 shadow-lg',
+    article: 'text-zinc-800',
+    muted: 'text-zinc-500',
+    card: 'border-zinc-200/90 bg-zinc-50/80 hover:bg-zinc-100/90',
+  },
+  forest: {
+    label: '幽林护眼',
+    isDark: true,
+    swatch: 'bg-[#162820] border-emerald-400/30',
+    page: 'bg-[#0e1914] text-[#d6e5da]',
+    paper: 'bg-[#14231c] border-emerald-200/[0.08] shadow-[0_24px_80px_-32px_rgba(0,0,0,0.85)]',
+    header: 'border-emerald-200/[0.09] bg-[#0e1914]/88 text-[#d6e5da]',
+    dock: 'border-emerald-200/12 bg-[#162820]/92 text-[#cde0d2] shadow-xl',
+    article: 'text-[#cde0d2]/95',
+    muted: 'text-[#84a18e]',
+    card: 'border-emerald-200/[0.08] bg-emerald-200/[0.03] hover:bg-emerald-200/[0.07]',
+  },
+}
+
+const LINE_HEIGHT_MAP: Record<SpacingOption, { label: string; value: number }> = {
+  compact: { label: '紧凑', value: 1.75 },
+  normal: { label: '适中', value: 2.0 },
+  relaxed: { label: '宽松', value: 2.3 },
+}
+
+const PARAGRAPH_GAP_MAP: Record<SpacingOption, { label: string; className: string }> = {
+  compact: { label: '紧凑', className: 'space-y-3' },
+  normal: { label: '适中', className: 'space-y-5' },
+  relaxed: { label: '宽松', className: 'space-y-7' },
+}
+
+const WIDTH_MAP: Record<WidthOption, { label: string; className: string }> = {
+  narrow: { label: '窄版', className: 'max-w-2xl' },
+  standard: { label: '标准', className: 'max-w-[46rem]' },
+  wide: { label: '宽版', className: 'max-w-4xl' },
+}
+
+/** 将章节纯文本清洗为干净的段落数组，统一去除杂乱的段首空格与多余空行。 */
+function splitParagraphs(raw: string): string[] {
+  if (!raw.trim()) {
+    return []
+  }
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .split(/\n+/)
+    .map((line) => line.replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''))
+    .filter((line) => line.length > 0)
+}
+
+function scrollStorageKey(novelId: string) {
+  return `novel:scroll:${novelId}`
+}
+
+function bookmarkStorageKey(novelId: string) {
+  return `novel:bookmarks:${novelId}`
+}
+
+function readBookmarks(novelId: string): ReaderBookmark[] {
+  try {
+    const raw = localStorage.getItem(bookmarkStorageKey(novelId))
+    if (!raw) {
+      return []
+    }
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as ReaderBookmark[]) : []
+  } catch {
+    return []
+  }
+}
+
 export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: ChapterContent }) {
   const navigate = useNavigate()
-  const [tocOpen, setTocOpen] = useState(false)
-  const [fontSize, setFontSize] = useState(DEFAULT_FONT)
+  const router = useRouter()
 
-  // 阅读进度和字号只存在这台设备的浏览器里，所以等挂载之后再读写
+  const [tocOpen, setTocOpen] = useState(false)
+  const [tocTab, setTocTab] = useState<'toc' | 'bookmarks'>('toc')
+  const [tocReversed, setTocReversed] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tocQuery, setTocQuery] = useState('')
+  const [fontSize, setFontSize] = useState(DEFAULT_FONT)
+  const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_PREFS)
+  const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>([])
+  const [scrollProgress, setScrollProgress] = useState(0)
+  const [chromeVisible, setChromeVisible] = useState(true)
+  const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
+  const [showBackTop, setShowBackTop] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  const activeTocItemRef = useRef<HTMLAnchorElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const lastScrollYRef = useRef(0)
+  const pendingScrollRatioRef = useRef<number | null>(null)
+  const scrollSaveTimerRef = useRef<number | null>(null)
+
+  const orderedChapters = useMemo(() => readingOrder(detail), [detail])
+  const prevChapter = useMemo(
+    () => (chapter.prevId ? (orderedChapters.find((c) => c.id === chapter.prevId) ?? null) : null),
+    [orderedChapters, chapter.prevId],
+  )
+  const nextChapter = useMemo(
+    () => (chapter.nextId ? (orderedChapters.find((c) => c.id === chapter.nextId) ?? null) : null),
+    [orderedChapters, chapter.nextId],
+  )
+  const paragraphs = useMemo(
+    () => splitParagraphs(chapter.chapter.content),
+    [chapter.chapter.content],
+  )
+
+  const currentChapterBookmark = useMemo(
+    () => bookmarks.find((item) => item.chapterId === chapter.chapter.id) ?? null,
+    [bookmarks, chapter.chapter.id],
+  )
+
+  // 挂载后从 localStorage 同步字号、排版偏好与本书书签
   useEffect(() => {
-    const saved = Number(localStorage.getItem(FONT_KEY))
-    if (saved >= MIN_FONT && saved <= MAX_FONT) {
-      setFontSize(saved)
+    const savedFont = Number(localStorage.getItem(FONT_KEY))
+    if (savedFont >= MIN_FONT && savedFont <= MAX_FONT) {
+      setFontSize(savedFont)
+    }
+    try {
+      const raw = localStorage.getItem(PREFS_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<ReaderPrefs>
+        setPrefs({
+          theme: parsed.theme && parsed.theme in THEME_CONFIG ? parsed.theme : DEFAULT_PREFS.theme,
+          lineHeight:
+            parsed.lineHeight && parsed.lineHeight in LINE_HEIGHT_MAP
+              ? parsed.lineHeight
+              : DEFAULT_PREFS.lineHeight,
+          paragraphSpacing:
+            parsed.paragraphSpacing && parsed.paragraphSpacing in PARAGRAPH_GAP_MAP
+              ? parsed.paragraphSpacing
+              : DEFAULT_PREFS.paragraphSpacing,
+          width: parsed.width && parsed.width in WIDTH_MAP ? parsed.width : DEFAULT_PREFS.width,
+          fontFamily:
+            parsed.fontFamily === 'sans' || parsed.fontFamily === 'serif'
+              ? parsed.fontFamily
+              : DEFAULT_PREFS.fontFamily,
+          firstLineIndent:
+            typeof parsed.firstLineIndent === 'boolean'
+              ? parsed.firstLineIndent
+              : DEFAULT_PREFS.firstLineIndent,
+          paperMode:
+            typeof parsed.paperMode === 'boolean' ? parsed.paperMode : DEFAULT_PREFS.paperMode,
+        })
+      }
+    } catch {
+      // 忽略损坏的本地配置
+    }
+    setBookmarks(readBookmarks(detail.id))
+  }, [detail.id])
+
+  // 后台预加载下一章与上一章，翻页零等待
+  useEffect(() => {
+    if (chapter.nextId) {
+      void router
+        .preloadRoute({
+          to: '/read/$novelId/$chapterId',
+          params: { novelId: detail.id, chapterId: chapter.nextId },
+        })
+        .catch(() => {})
+    }
+    if (chapter.prevId) {
+      void router
+        .preloadRoute({
+          to: '/read/$novelId/$chapterId',
+          params: { novelId: detail.id, chapterId: chapter.prevId },
+        })
+        .catch(() => {})
+    }
+  }, [router, detail.id, chapter.nextId, chapter.prevId])
+
+  // 章节变化时记录当前阅读进度，并恢复同一章节的上次精确阅读位置（或跳转到书签位置）
+  useEffect(() => {
+    localStorage.setItem(`novel:last:${detail.id}`, chapter.chapter.id)
+
+    let targetRatio: number | null = pendingScrollRatioRef.current
+    pendingScrollRatioRef.current = null
+
+    if (targetRatio == null) {
+      try {
+        const raw = localStorage.getItem(scrollStorageKey(detail.id))
+        if (raw) {
+          const saved = JSON.parse(raw) as { chapterId?: string; ratio?: number }
+          if (saved.chapterId === chapter.chapter.id && typeof saved.ratio === 'number') {
+            targetRatio = saved.ratio
+          }
+        }
+      } catch {
+        // 忽略无效数据
+      }
+    }
+
+    if (targetRatio != null && targetRatio > 0.03 && targetRatio < 0.98) {
+      const ratio = targetRatio
+      requestAnimationFrame(() => {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+        if (maxScroll > 0) {
+          window.scrollTo({ top: Math.round(maxScroll * ratio), behavior: 'instant' })
+        }
+      })
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    lastScrollYRef.current = 0
+  }, [detail.id, chapter.chapter.id])
+
+  // 实时更新顶部进度条、自动隐藏顶栏与节流保存章节内滚动位置
+  useEffect(() => {
+    function onScroll() {
+      const scrollTop = window.scrollY
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0
+      setScrollProgress(ratio)
+      setScrolledPastHeader(scrollTop > 130)
+      setShowBackTop(scrollTop > 420)
+
+      const delta = scrollTop - lastScrollYRef.current
+      if (scrollTop < 72) {
+        setChromeVisible(true)
+      } else if (delta > 16 && scrollTop > 140) {
+        setChromeVisible(false)
+      } else if (delta < -14) {
+        setChromeVisible(true)
+      }
+      lastScrollYRef.current = scrollTop
+
+      if (scrollSaveTimerRef.current != null) {
+        window.clearTimeout(scrollSaveTimerRef.current)
+      }
+      scrollSaveTimerRef.current = window.setTimeout(() => {
+        localStorage.setItem(
+          scrollStorageKey(detail.id),
+          JSON.stringify({ chapterId: chapter.chapter.id, ratio }),
+        )
+      }, 280)
+    }
+
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (scrollSaveTimerRef.current != null) {
+        window.clearTimeout(scrollSaveTimerRef.current)
+      }
+    }
+  }, [detail.id, chapter.chapter.id])
+
+  // 监听全屏状态变化
+  useEffect(() => {
+    function onFullscreenChange() {
+      setIsFullscreen(Boolean(document.fullscreenElement))
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [])
+
+  // 打开目录时自动滚动定位到当前章节
+  useEffect(() => {
+    if (!tocOpen || tocTab !== 'toc') {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      activeTocItemRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [tocOpen, tocTab, tocReversed])
+
+  const changeFont = useCallback((delta: number) => {
+    setFontSize((current) => {
+      const next = Math.min(MAX_FONT, Math.max(MIN_FONT, current + delta))
+      localStorage.setItem(FONT_KEY, String(next))
+      return next
+    })
+  }, [])
+
+  const setFontDirect = useCallback((value: number) => {
+    const next = Math.min(MAX_FONT, Math.max(MIN_FONT, value))
+    setFontSize(next)
+    localStorage.setItem(FONT_KEY, String(next))
+  }, [])
+
+  const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
+    setPrefs((current) => {
+      const next = { ...current, ...patch }
+      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  const toggleDayNight = useCallback(() => {
+    setPrefs((current) => {
+      const nextTheme: ReaderTheme = THEME_CONFIG[current.theme].isDark ? 'sepia' : 'dark'
+      const next = { ...current, theme: nextTheme }
+      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => {})
     }
   }, [])
 
-  useEffect(() => {
-    localStorage.setItem(`novel:last:${detail.id}`, chapter.chapter.id)
-    window.scrollTo(0, 0)
-  }, [detail.id, chapter.chapter.id])
+  const toggleBookmark = useCallback(() => {
+    const existing = bookmarks.find((item) => item.chapterId === chapter.chapter.id)
+    if (existing) {
+      const next = bookmarks.filter((item) => item.id !== existing.id)
+      setBookmarks(next)
+      localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+      toast.add({ title: '已移除本章书签', type: 'info' })
+      return
+    }
 
+    const excerpt = (paragraphs[0] ?? chapter.chapter.title).slice(0, 48)
+    const entry: ReaderBookmark = {
+      id: `${chapter.chapter.id}:${Date.now()}`,
+      chapterId: chapter.chapter.id,
+      chapterIndex: chapter.index,
+      chapterTitle: chapter.chapter.title,
+      scrollRatio: scrollProgress,
+      excerpt,
+      createdAt: Date.now(),
+    }
+    const next = [entry, ...bookmarks]
+    setBookmarks(next)
+    localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+    toast.add({
+      title: '已加入书签',
+      description: `${chapter.chapter.title} · ${Math.round(scrollProgress * 100)}%`,
+      type: 'success',
+    })
+  }, [
+    bookmarks,
+    chapter.chapter.id,
+    chapter.chapter.title,
+    chapter.index,
+    detail.id,
+    paragraphs,
+    scrollProgress,
+  ])
+
+  const removeBookmark = useCallback(
+    (id: string) => {
+      const next = bookmarks.filter((item) => item.id !== id)
+      setBookmarks(next)
+      localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+    },
+    [bookmarks, detail.id],
+  )
+
+  const jumpToBookmark = useCallback(
+    (item: ReaderBookmark) => {
+      setTocOpen(false)
+      if (item.chapterId === chapter.chapter.id) {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+        window.scrollTo({
+          top: Math.round(Math.max(0, maxScroll) * item.scrollRatio),
+          behavior: 'smooth',
+        })
+        return
+      }
+      pendingScrollRatioRef.current = item.scrollRatio
+      void navigate({
+        to: '/read/$novelId/$chapterId',
+        params: { novelId: detail.id, chapterId: item.chapterId },
+      })
+    },
+    [chapter.chapter.id, detail.id, navigate],
+  )
+
+  // 键盘快捷键：←/→ 翻章，J/K 平滑翻屏，M 目录，B 书签，[ / ] 字号，F 全屏
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (
         event.target instanceof HTMLElement &&
         event.target.closest('input, textarea, select, [contenteditable]')
       ) {
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'm') {
+        event.preventDefault()
+        setTocTab('toc')
+        setTocOpen((open) => !open)
+        return
+      }
+      if (key === 'b') {
+        event.preventDefault()
+        toggleBookmark()
+        return
+      }
+      if (key === 'f') {
+        event.preventDefault()
+        toggleFullscreen()
+        return
+      }
+      if (event.key === '[') {
+        event.preventDefault()
+        changeFont(-1)
+        return
+      }
+      if (event.key === ']') {
+        event.preventDefault()
+        changeFont(1)
+        return
+      }
+      if (key === 'j') {
+        event.preventDefault()
+        window.scrollBy({ top: Math.round(window.innerHeight * 0.78), behavior: 'smooth' })
+        return
+      }
+      if (key === 'k') {
+        event.preventDefault()
+        window.scrollBy({ top: -Math.round(window.innerHeight * 0.78), behavior: 'smooth' })
         return
       }
       const target =
@@ -57,7 +575,8 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
             ? chapter.nextId
             : null
       if (target) {
-        navigate({
+        pendingScrollRatioRef.current = 0
+        void navigate({
           to: '/read/$novelId/$chapterId',
           params: { novelId: detail.id, chapterId: target },
         })
@@ -65,142 +584,945 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, detail.id, chapter.prevId, chapter.nextId])
+  }, [
+    navigate,
+    detail.id,
+    chapter.prevId,
+    chapter.nextId,
+    changeFont,
+    toggleBookmark,
+    toggleFullscreen,
+  ])
 
-  function changeFont(delta: number) {
-    const next = Math.min(MAX_FONT, Math.max(MIN_FONT, fontSize + delta))
-    setFontSize(next)
-    localStorage.setItem(FONT_KEY, String(next))
+  function resetReaderSettings() {
+    setFontDirect(DEFAULT_FONT)
+    setPrefs(DEFAULT_PREFS)
+    localStorage.setItem(PREFS_KEY, JSON.stringify(DEFAULT_PREFS))
+    toast.add({ title: '已恢复默认阅读排版', type: 'info' })
   }
 
-  const toc = (
-    <nav className='min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-6'>
-      {detail.looseChapters.length > 0 ? (
-        <ChapterList
-          novelId={detail.id}
-          chapters={detail.looseChapters}
-          currentId={chapter.chapter.id}
-          onPick={() => setTocOpen(false)}
-        />
-      ) : null}
-      {detail.volumes.map((volume) => (
-        <div key={volume.id}>
-          <h4 className='px-3 py-1.5 text-xs font-medium text-muted-foreground'>{volume.name}</h4>
-          <ChapterList
-            novelId={detail.id}
-            chapters={volume.chapters}
-            currentId={chapter.chapter.id}
-            onPick={() => setTocOpen(false)}
-          />
-        </div>
-      ))}
-    </nav>
-  )
+  // 轻点正文空白处切换沉浸顶栏/底栏显隐（划选文字或点击链接按钮时忽略）
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) {
+      return
+    }
+    function onClick(event: MouseEvent) {
+      if (window.getSelection()?.toString()) {
+        return
+      }
+      if (event.target instanceof HTMLElement && event.target.closest('a, button, input, kbd')) {
+        return
+      }
+      setChromeVisible((visible) => !visible)
+    }
+    el.addEventListener('click', onClick)
+    return () => el.removeEventListener('click', onClick)
+  }, [chapter.chapter.id])
+
+  const themeStyle = THEME_CONFIG[prefs.theme]
+  const overallPercent =
+    detail.chapterCount > 0 ? Math.round((chapter.index / detail.chapterCount) * 100) : 0
+  const chapterPercent = Math.round(scrollProgress * 100)
+  const readMinutes = Math.max(1, Math.round(chapter.chapter.wordCount / 450))
+  const normalizedTocQuery = tocQuery.trim().toLowerCase()
+
+  const filteredLoose = useMemo(() => {
+    const base = normalizedTocQuery
+      ? detail.looseChapters.filter(
+          (item) =>
+            item.title.toLowerCase().includes(normalizedTocQuery) ||
+            String(item.index).includes(normalizedTocQuery),
+        )
+      : detail.looseChapters
+    return tocReversed ? [...base].reverse() : base
+  }, [detail.looseChapters, normalizedTocQuery, tocReversed])
+
+  const filteredVolumes = useMemo(() => {
+    const base = normalizedTocQuery
+      ? detail.volumes
+          .map((volume) => ({
+            ...volume,
+            chapters: volume.chapters.filter(
+              (item) =>
+                item.title.toLowerCase().includes(normalizedTocQuery) ||
+                volume.name.toLowerCase().includes(normalizedTocQuery) ||
+                String(item.index).includes(normalizedTocQuery),
+            ),
+          }))
+          .filter((volume) => volume.chapters.length > 0)
+      : detail.volumes
+
+    if (!tocReversed) {
+      return base
+    }
+    return [...base].reverse().map((volume) => ({
+      ...volume,
+      chapters: [...volume.chapters].reverse(),
+    }))
+  }, [detail.volumes, normalizedTocQuery, tocReversed])
+
+  const handleChapterNavClick = () => {
+    pendingScrollRatioRef.current = 0
+  }
 
   return (
-    <div className='flex min-h-svh flex-col'>
-      <header className='sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b bg-background/80 px-4 backdrop-blur'>
-        <div className='flex min-w-0 items-center gap-3'>
+    <div
+      className={cn(
+        'relative flex min-h-svh flex-col transition-colors duration-300',
+        themeStyle.page,
+      )}
+    >
+      {/* 顶部实时阅读进度细线（始终常驻） */}
+      <div
+        aria-hidden='true'
+        className='pointer-events-none fixed inset-x-0 top-0 z-40 h-[2.5px] bg-current/[0.06]'
+      >
+        <div
+          className='h-full bg-gradient-to-r from-brand via-indigo-400 to-sky-400 transition-[width] duration-150 ease-out'
+          style={{ width: `${chapterPercent}%` }}
+        />
+      </div>
+
+      {/* 顶部鼠标靠近感应区：隐藏顶栏时移到顶部自动呼出 */}
+      <div
+        aria-hidden='true'
+        onMouseEnter={() => setChromeVisible(true)}
+        className='fixed inset-x-0 top-0 z-20 hidden h-5 md:block'
+      />
+
+      {/* 智能自动隐藏顶栏 */}
+      <header
+        className={cn(
+          'fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between gap-2 border-b px-4 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:px-6',
+          themeStyle.header,
+          chromeVisible
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none -translate-y-full opacity-0',
+        )}
+      >
+        <div className='flex min-w-0 items-center gap-2.5'>
           <Button
             variant='ghost'
             size='sm'
+            className='shrink-0 text-current hover:bg-current/10 hover:text-current'
             render={<Link to='/novels/$novelId' params={{ novelId: detail.id }} />}
           >
             <ArrowLeft />
-            返回
+            <span className='hidden sm:inline'>返回</span>
           </Button>
-          <Separator orientation='vertical' className='h-4' />
-          <span className='truncate text-sm font-medium'>{detail.name}</span>
+          <Separator orientation='vertical' className='h-4 opacity-20' />
+          <div className='min-w-0'>
+            <span className='block truncate text-sm font-semibold tracking-tight'>
+              {detail.name}
+            </span>
+            {scrolledPastHeader ? (
+              <span className={cn('animate-fade block truncate text-[11px]', themeStyle.muted)}>
+                {chapter.chapter.title}
+              </span>
+            ) : null}
+          </div>
         </div>
+
         <div className='flex shrink-0 items-center gap-1'>
-          <Button
-            variant='ghost'
-            size='icon-sm'
-            aria-label='减小字号'
-            title='减小字号'
-            disabled={fontSize <= MIN_FONT}
-            onClick={() => changeFont(-1)}
-          >
-            <Minus />
-          </Button>
-          <span className='w-6 text-center text-xs text-muted-foreground tabular-nums'>
-            {fontSize}
+          <span className={cn('mr-2 hidden text-xs tabular-nums md:inline', themeStyle.muted)}>
+            第 {chapter.index} / {detail.chapterCount} 章 · {overallPercent}%
           </span>
           <Button
             variant='ghost'
             size='icon-sm'
-            aria-label='增大字号'
-            title='增大字号'
-            disabled={fontSize >= MAX_FONT}
-            onClick={() => changeFont(1)}
+            aria-label={currentChapterBookmark ? '移除书签' : '加入书签'}
+            title={currentChapterBookmark ? '移除书签 (B)' : '加入书签 (B)'}
+            className={cn(
+              'text-current hover:bg-current/10 hover:text-current',
+              currentChapterBookmark && 'text-brand',
+            )}
+            onClick={toggleBookmark}
           >
-            <Plus />
+            {currentChapterBookmark ? <BookmarkCheck /> : <Bookmark />}
           </Button>
-          <Button variant='outline' size='sm' className='ml-2' onClick={() => setTocOpen(true)}>
+          <Button
+            variant='ghost'
+            size='icon-sm'
+            aria-label='快速切换日夜间主题'
+            title='切换日/夜主题'
+            className='text-current hover:bg-current/10 hover:text-current'
+            onClick={toggleDayNight}
+          >
+            {themeStyle.isDark ? <Sun /> : <Moon />}
+          </Button>
+          <Button
+            variant='ghost'
+            size='sm'
+            className='text-current hover:bg-current/10 hover:text-current'
+            onClick={() => setSettingsOpen(true)}
+          >
+            <SlidersHorizontal />
+            <span className='hidden sm:inline'>排版</span>
+          </Button>
+          <Button
+            variant='ghost'
+            size='sm'
+            className='border border-current/15 text-current hover:bg-current/10 hover:text-current'
+            onClick={() => {
+              setTocTab('toc')
+              setTocOpen(true)
+            }}
+          >
             <List />
-            目录
+            <span className='hidden sm:inline'>目录</span>
           </Button>
         </div>
       </header>
 
-      <main className='mx-auto w-full max-w-3xl flex-1 px-4 py-8'>
-        <h1 className='text-xl font-semibold'>{chapter.chapter.title}</h1>
-        <p className='mt-1 text-xs text-muted-foreground'>
-          第 {chapter.index} 章 · {formatWords(chapter.chapter.wordCount)} 字
-        </p>
-        <article
-          className='mt-6 min-h-[50vh] leading-loose whitespace-pre-wrap text-foreground/90'
-          style={{ fontSize }}
+      {/* 阅读主内容区：支持书页质感模式与无边沉浸模式 */}
+      <div className='flex flex-1 justify-center px-0 pt-16 pb-24 sm:px-6 md:px-10 md:pt-20 md:pb-20'>
+        <main
+          ref={mainRef}
+          key={chapter.chapter.id}
+          className={cn(
+            'animate-enter relative w-full transition-[max-width,background-color,border-color,padding] duration-300',
+            WIDTH_MAP[prefs.width].className,
+            prefs.paperMode
+              ? cn(
+                  'rounded-none border-y px-5 py-8 sm:rounded-2xl sm:border sm:px-10 sm:py-12 md:px-14 md:py-14',
+                  themeStyle.paper,
+                )
+              : 'px-5 py-6 sm:px-8 md:py-10',
+          )}
         >
-          {chapter.chapter.content || '这一章还没有内容。'}
-        </article>
+          {/* 章节标题与元信息 */}
+          <header className='space-y-3 border-b border-current/10 pb-7'>
+            <div
+              className={cn(
+                'flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums',
+                themeStyle.muted,
+              )}
+            >
+              <span className='rounded-full border border-current/15 px-2 py-0.5 font-medium'>
+                第 {chapter.index} / {detail.chapterCount} 章
+              </span>
+              <span>{formatWords(chapter.chapter.wordCount)} 字</span>
+              <span>·</span>
+              <span>预计 {readMinutes} 分钟</span>
+            </div>
+            <h1
+              className={cn(
+                'text-2xl leading-snug font-bold tracking-tight sm:text-[1.75rem]',
+                prefs.fontFamily === 'serif' && 'font-serif',
+              )}
+            >
+              {chapter.chapter.title}
+            </h1>
+          </header>
 
-        <nav className='mt-10 flex items-center justify-between gap-3'>
-          <ChapterButton novelId={detail.id} chapterId={chapter.prevId} label='上一章' />
-          <Button variant='outline' size='sm' onClick={() => setTocOpen(true)}>
-            <List />
-            目录
-          </Button>
-          <ChapterButton novelId={detail.id} chapterId={chapter.nextId} label='下一章' />
-        </nav>
-      </main>
+          {/* 正文排版区：清洗段落 + 首行缩进 + 行距/段距精确控制 */}
+          <article
+            className={cn(
+              'mt-8 min-h-[55vh] text-justify tracking-[0.025em] break-words transition-all duration-200',
+              prefs.fontFamily === 'serif' ? 'font-serif' : 'font-sans',
+              PARAGRAPH_GAP_MAP[prefs.paragraphSpacing].className,
+              themeStyle.article,
+            )}
+            style={{
+              fontSize,
+              lineHeight: LINE_HEIGHT_MAP[prefs.lineHeight].value,
+            }}
+          >
+            {paragraphs.length > 0 ? (
+              paragraphs.map((paragraph, idx) => (
+                <p
+                  key={`${chapter.chapter.id}-${idx}`}
+                  className={cn(prefs.firstLineIndent && 'indent-[2em]')}
+                >
+                  {paragraph}
+                </p>
+              ))
+            ) : (
+              <p className={cn('py-12 text-center text-sm', themeStyle.muted)}>
+                这一章还没有内容。
+              </p>
+            )}
+          </article>
 
-      <Sheet open={tocOpen} onOpenChange={setTocOpen}>
-        <SheetContent side='left' className='w-80 gap-0 sm:max-w-80'>
-          <SheetHeader className='pb-3'>
-            <SheetTitle>{detail.name}</SheetTitle>
-            <SheetDescription>
-              {detail.chapterCount} 章 · {formatWords(detail.wordCount)} 字
-            </SheetDescription>
+          {/* 章节结束分隔装饰 */}
+          <div className={cn('mt-14 flex items-center gap-4 text-xs', themeStyle.muted)}>
+            <div className='h-px flex-1 bg-current opacity-15' />
+            <span className='tracking-widest opacity-80'>
+              {chapter.nextId ? '本章完' : '全书完'}
+            </span>
+            <div className='h-px flex-1 bg-current opacity-15' />
+          </div>
+
+          {/* 底部章节导航卡片：直接展示上下章真实标题 */}
+          <nav aria-label='章节导航' className='mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2'>
+            {prevChapter ? (
+              <Link
+                to='/read/$novelId/$chapterId'
+                params={{ novelId: detail.id, chapterId: prevChapter.id }}
+                onClick={handleChapterNavClick}
+                className={cn(
+                  'group flex items-center gap-3 rounded-xl border p-4 transition-all duration-200',
+                  themeStyle.card,
+                )}
+              >
+                <ChevronLeft className='size-4 shrink-0 opacity-60 transition-transform duration-200 group-hover:-translate-x-0.5 group-hover:opacity-100' />
+                <div className='min-w-0 flex-1'>
+                  <span className={cn('block text-[11px]', themeStyle.muted)}>
+                    上一章 · 第 {prevChapter.index} 章
+                  </span>
+                  <span className='mt-0.5 block truncate text-sm font-medium'>
+                    {prevChapter.title}
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              <div
+                className={cn(
+                  'flex items-center justify-center rounded-xl border border-dashed p-4 text-xs opacity-50',
+                  themeStyle.card,
+                )}
+              >
+                已经是第一章了
+              </div>
+            )}
+
+            {nextChapter ? (
+              <Link
+                to='/read/$novelId/$chapterId'
+                params={{ novelId: detail.id, chapterId: nextChapter.id }}
+                onClick={handleChapterNavClick}
+                className={cn(
+                  'group flex items-center justify-between gap-3 rounded-xl border p-4 text-right transition-all duration-200',
+                  themeStyle.card,
+                )}
+              >
+                <div className='min-w-0 flex-1'>
+                  <span className={cn('block text-[11px]', themeStyle.muted)}>
+                    下一章 · 第 {nextChapter.index} 章
+                  </span>
+                  <span className='mt-0.5 block truncate text-sm font-medium'>
+                    {nextChapter.title}
+                  </span>
+                </div>
+                <ChevronRight className='size-4 shrink-0 opacity-60 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:opacity-100' />
+              </Link>
+            ) : (
+              <Link
+                to='/novels/$novelId'
+                params={{ novelId: detail.id }}
+                className={cn(
+                  'group flex items-center justify-center gap-2 rounded-xl border p-4 text-sm font-medium transition-all duration-200',
+                  themeStyle.card,
+                )}
+              >
+                <BookOpen className='size-4 text-brand' />
+                <span>已读到最新章节 · 返回书籍详情</span>
+              </Link>
+            )}
+          </nav>
+
+          {/* 桌面端快捷键微提示 */}
+          <p
+            className={cn(
+              'mt-6 hidden text-center text-[11px] opacity-75 md:block',
+              themeStyle.muted,
+            )}
+          >
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>←</kbd>{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>→</kbd> 翻章 ·{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>J</kbd>{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>K</kbd> 翻屏 ·{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>M</kbd> 目录 ·{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>B</kbd> 书签 ·{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>[</kbd>{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>]</kbd> 字号 ·{' '}
+            <kbd className='rounded border border-current/20 px-1 py-0.5 font-mono'>F</kbd> 全屏
+          </p>
+        </main>
+      </div>
+
+      {/* 桌面端右侧悬浮工具栏（微信读书式极简竖排胶囊） */}
+      <aside
+        aria-label='阅读快捷工具栏'
+        className='fixed right-5 bottom-8 z-20 hidden flex-col items-center gap-2 md:flex'
+      >
+        <div
+          className={cn(
+            'flex flex-col items-center gap-1 rounded-2xl border p-1.5 backdrop-blur-xl transition-colors duration-300',
+            themeStyle.dock,
+          )}
+        >
+          <DockButton
+            label='目录 (M)'
+            onClick={() => {
+              setTocTab('toc')
+              setTocOpen(true)
+            }}
+          >
+            <List className='size-4' />
+          </DockButton>
+          <DockButton label='排版与主题' onClick={() => setSettingsOpen(true)}>
+            <SlidersHorizontal className='size-4' />
+          </DockButton>
+          <DockButton
+            label={currentChapterBookmark ? '移除书签 (B)' : '加入书签 (B)'}
+            active={Boolean(currentChapterBookmark)}
+            onClick={toggleBookmark}
+          >
+            {currentChapterBookmark ? (
+              <BookmarkCheck className='size-4' />
+            ) : (
+              <Bookmark className='size-4' />
+            )}
+          </DockButton>
+          <DockButton
+            label={themeStyle.isDark ? '切换护眼浅色' : '切换深邃夜色'}
+            onClick={toggleDayNight}
+          >
+            {themeStyle.isDark ? <Sun className='size-4' /> : <Moon className='size-4' />}
+          </DockButton>
+          <DockButton
+            label={isFullscreen ? '退出全屏 (F)' : '全屏沉浸 (F)'}
+            onClick={toggleFullscreen}
+          >
+            {isFullscreen ? <Minimize2 className='size-4' /> : <Maximize2 className='size-4' />}
+          </DockButton>
+          <Link
+            to='/novels/$novelId/chapters/$chapterId'
+            params={{ novelId: detail.id, chapterId: chapter.chapter.id }}
+            aria-label='编辑本章'
+            title='编辑本章内容'
+            className='flex size-9 items-center justify-center rounded-xl transition-colors hover:bg-current/10'
+          >
+            <Pencil className='size-4' />
+          </Link>
+        </div>
+
+        {/* 回到顶部 */}
+        <button
+          type='button'
+          aria-label='回到顶部'
+          title='回到顶部'
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className={cn(
+            'flex size-10 items-center justify-center rounded-2xl border backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5',
+            themeStyle.dock,
+            showBackTop
+              ? 'pointer-events-auto translate-y-0 opacity-100'
+              : 'pointer-events-none translate-y-2 opacity-0',
+          )}
+        >
+          <ArrowUp className='size-4' />
+        </button>
+      </aside>
+
+      {/* 移动端底部悬浮阅读条（轻点正文可随时呼出/收起） */}
+      <div
+        className={cn(
+          'fixed inset-x-4 bottom-4 z-30 flex items-center justify-between gap-1 rounded-2xl border px-2 py-1.5 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden',
+          themeStyle.dock,
+          chromeVisible
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-20 opacity-0',
+        )}
+      >
+        {chapter.prevId ? (
+          <Link
+            to='/read/$novelId/$chapterId'
+            params={{ novelId: detail.id, chapterId: chapter.prevId }}
+            onClick={handleChapterNavClick}
+            aria-label='上一章'
+            className='flex size-9 items-center justify-center rounded-xl hover:bg-current/10'
+          >
+            <ChevronLeft className='size-4' />
+          </Link>
+        ) : (
+          <span className='flex size-9 items-center justify-center opacity-30'>
+            <ChevronLeft className='size-4' />
+          </span>
+        )}
+
+        <button
+          type='button'
+          onClick={() => {
+            setTocTab('toc')
+            setTocOpen(true)
+          }}
+          className='flex flex-1 flex-col items-center justify-center rounded-xl py-1 hover:bg-current/10'
+        >
+          <span className='text-xs font-medium tabular-nums'>
+            {chapter.index} / {detail.chapterCount}
+          </span>
+          <span className={cn('text-[10px] tabular-nums', themeStyle.muted)}>
+            本章 {chapterPercent}%
+          </span>
+        </button>
+
+        <button
+          type='button'
+          aria-label='排版设置'
+          onClick={() => setSettingsOpen(true)}
+          className='flex size-9 items-center justify-center rounded-xl hover:bg-current/10'
+        >
+          <SlidersHorizontal className='size-4' />
+        </button>
+
+        <button
+          type='button'
+          aria-label={currentChapterBookmark ? '移除书签' : '加入书签'}
+          onClick={toggleBookmark}
+          className={cn(
+            'flex size-9 items-center justify-center rounded-xl hover:bg-current/10',
+            currentChapterBookmark && 'text-brand',
+          )}
+        >
+          {currentChapterBookmark ? (
+            <BookmarkCheck className='size-4' />
+          ) : (
+            <Bookmark className='size-4' />
+          )}
+        </button>
+
+        {chapter.nextId ? (
+          <Link
+            to='/read/$novelId/$chapterId'
+            params={{ novelId: detail.id, chapterId: chapter.nextId }}
+            onClick={handleChapterNavClick}
+            aria-label='下一章'
+            className='flex size-9 items-center justify-center rounded-xl hover:bg-current/10'
+          >
+            <ChevronRight className='size-4' />
+          </Link>
+        ) : (
+          <span className='flex size-9 items-center justify-center opacity-30'>
+            <ChevronRight className='size-4' />
+          </span>
+        )}
+      </div>
+
+      {/* 排版与主题设置面板 */}
+      <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <SheetContent side='right' className='w-80 sm:max-w-80'>
+          <SheetHeader>
+            <SheetTitle>阅读排版</SheetTitle>
+            <SheetDescription>个性化设置会自动保存在当前设备。</SheetDescription>
           </SheetHeader>
-          {toc}
+
+          <div className='flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6'>
+            {/* 5 套护眼主题 */}
+            <div className='space-y-2.5'>
+              <span className='text-xs font-medium text-muted-foreground'>背景主题</span>
+              <div className='grid grid-cols-2 gap-2'>
+                {(Object.keys(THEME_CONFIG) as ReaderTheme[]).map((key) => {
+                  const active = prefs.theme === key
+                  const item = THEME_CONFIG[key]
+                  return (
+                    <button
+                      key={key}
+                      type='button'
+                      onClick={() => updatePrefs({ theme: key })}
+                      className={cn(
+                        'flex items-center gap-2 rounded-xl border p-2 text-left text-xs font-medium transition-all',
+                        active
+                          ? 'border-brand bg-brand/12 text-foreground ring-1 ring-brand/40'
+                          : 'border-border/70 bg-card/50 text-muted-foreground hover:border-border hover:text-foreground',
+                      )}
+                    >
+                      <span
+                        className={cn('size-5 shrink-0 rounded-full border shadow-xs', item.swatch)}
+                      />
+                      <span className='truncate'>{item.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 字号调节（滑块 + 步进按钮） */}
+            <div className='space-y-2.5'>
+              <div className='flex items-center justify-between text-xs'>
+                <span className='font-medium text-muted-foreground'>字号大小</span>
+                <span className='font-mono text-foreground tabular-nums'>{fontSize}px</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <Button
+                  variant='outline'
+                  size='icon-sm'
+                  aria-label='减小字号'
+                  disabled={fontSize <= MIN_FONT}
+                  onClick={() => changeFont(-1)}
+                >
+                  <Minus />
+                </Button>
+                <input
+                  type='range'
+                  min={MIN_FONT}
+                  max={MAX_FONT}
+                  step={1}
+                  value={fontSize}
+                  aria-label='字号大小滑块'
+                  onChange={(event) => setFontDirect(Number(event.target.value))}
+                  className='h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-muted accent-brand'
+                />
+                <Button
+                  variant='outline'
+                  size='icon-sm'
+                  aria-label='增大字号'
+                  disabled={fontSize >= MAX_FONT}
+                  onClick={() => changeFont(1)}
+                >
+                  <Plus />
+                </Button>
+              </div>
+            </div>
+
+            {/* 正文字体 */}
+            <div className='space-y-2'>
+              <span className='text-xs font-medium text-muted-foreground'>正文字体</span>
+              <div className='grid grid-cols-2 gap-1.5 rounded-xl border border-border/70 bg-muted/40 p-1'>
+                {(
+                  [
+                    { value: 'serif', label: '衬线宋体', previewClass: 'font-serif' },
+                    { value: 'sans', label: '现代黑体', previewClass: 'font-sans' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.value}
+                    type='button'
+                    onClick={() => updatePrefs({ fontFamily: item.value })}
+                    className={cn(
+                      'rounded-lg py-1.5 text-xs font-medium transition-all',
+                      item.previewClass,
+                      prefs.fontFamily === item.value
+                        ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 行间距 */}
+            <div className='space-y-2'>
+              <span className='text-xs font-medium text-muted-foreground'>行间距</span>
+              <div className='grid grid-cols-3 gap-1.5 rounded-xl border border-border/70 bg-muted/40 p-1'>
+                {(Object.keys(LINE_HEIGHT_MAP) as SpacingOption[]).map((key) => (
+                  <button
+                    key={key}
+                    type='button'
+                    onClick={() => updatePrefs({ lineHeight: key })}
+                    className={cn(
+                      'rounded-lg py-1.5 text-xs font-medium transition-all',
+                      prefs.lineHeight === key
+                        ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {LINE_HEIGHT_MAP[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 段落间距 */}
+            <div className='space-y-2'>
+              <span className='text-xs font-medium text-muted-foreground'>段落间距</span>
+              <div className='grid grid-cols-3 gap-1.5 rounded-xl border border-border/70 bg-muted/40 p-1'>
+                {(Object.keys(PARAGRAPH_GAP_MAP) as SpacingOption[]).map((key) => (
+                  <button
+                    key={key}
+                    type='button'
+                    onClick={() => updatePrefs({ paragraphSpacing: key })}
+                    className={cn(
+                      'rounded-lg py-1.5 text-xs font-medium transition-all',
+                      prefs.paragraphSpacing === key
+                        ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {PARAGRAPH_GAP_MAP[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 阅读版心 */}
+            <div className='space-y-2'>
+              <span className='text-xs font-medium text-muted-foreground'>阅读版心</span>
+              <div className='grid grid-cols-3 gap-1.5 rounded-xl border border-border/70 bg-muted/40 p-1'>
+                {(Object.keys(WIDTH_MAP) as WidthOption[]).map((key) => (
+                  <button
+                    key={key}
+                    type='button'
+                    onClick={() => updatePrefs({ width: key })}
+                    className={cn(
+                      'rounded-lg py-1.5 text-xs font-medium transition-all',
+                      prefs.width === key
+                        ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {WIDTH_MAP[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 排版细节开关 */}
+            <div className='space-y-3 rounded-xl border border-border/70 bg-muted/25 p-3'>
+              <div className='flex items-center justify-between gap-2'>
+                <div>
+                  <p className='text-xs font-medium text-foreground'>段首缩进</p>
+                  <p className='text-[11px] text-muted-foreground'>中文书籍标准的双字首行缩进</p>
+                </div>
+                <Switch
+                  checked={prefs.firstLineIndent}
+                  onCheckedChange={(checked) => updatePrefs({ firstLineIndent: Boolean(checked) })}
+                  aria-label='段首缩进'
+                />
+              </div>
+              <Separator className='opacity-60' />
+              <div className='flex items-center justify-between gap-2'>
+                <div>
+                  <p className='text-xs font-medium text-foreground'>纸张书页容器</p>
+                  <p className='text-[11px] text-muted-foreground'>宽屏下呈现聚焦书页质感</p>
+                </div>
+                <Switch
+                  checked={prefs.paperMode}
+                  onCheckedChange={(checked) => updatePrefs({ paperMode: Boolean(checked) })}
+                  aria-label='纸张书页容器'
+                />
+              </div>
+            </div>
+
+            <div className='mt-auto pt-1'>
+              <Button variant='outline' size='sm' className='w-full' onClick={resetReaderSettings}>
+                <RotateCcw />
+                恢复默认排版
+              </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* 目录与书签抽屉 */}
+      <Sheet open={tocOpen} onOpenChange={setTocOpen}>
+        <SheetContent side='left' className='w-80 gap-0 sm:max-w-96'>
+          <SheetHeader className='space-y-3 pb-3'>
+            <div>
+              <SheetTitle className='truncate pr-6'>{detail.name}</SheetTitle>
+              <SheetDescription>
+                {detail.chapterCount} 章 · {formatWords(detail.wordCount)} 字 · 已读{' '}
+                {overallPercent}%
+              </SheetDescription>
+            </div>
+
+            {/* 目录 / 书签 标签切换 */}
+            <div className='grid grid-cols-2 gap-1 rounded-xl border border-border/70 bg-muted/40 p-1'>
+              <button
+                type='button'
+                onClick={() => setTocTab('toc')}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-all',
+                  tocTab === 'toc'
+                    ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <List className='size-3.5' />
+                目录
+              </button>
+              <button
+                type='button'
+                onClick={() => setTocTab('bookmarks')}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-all',
+                  tocTab === 'bookmarks'
+                    ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Bookmark className='size-3.5' />
+                书签
+                {bookmarks.length > 0 ? (
+                  <span className='rounded-full bg-brand/15 px-1.5 text-[10px] text-brand tabular-nums'>
+                    {bookmarks.length}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+
+            {tocTab === 'toc' ? (
+              <div className='flex items-center gap-1.5'>
+                <div className='relative flex-1'>
+                  <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
+                  <Input
+                    type='search'
+                    value={tocQuery}
+                    onChange={(event) => setTocQuery(event.target.value)}
+                    placeholder='搜索章节名或序号…'
+                    aria-label='搜索目录章节'
+                    className='h-8 rounded-lg pr-7 pl-8 text-xs'
+                  />
+                  {tocQuery ? (
+                    <button
+                      type='button'
+                      aria-label='清空目录搜索'
+                      onClick={() => setTocQuery('')}
+                      className='absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground'
+                    >
+                      <X className='size-3.5' />
+                    </button>
+                  ) : null}
+                </div>
+                <Button
+                  variant='outline'
+                  size='icon-sm'
+                  aria-label={tocReversed ? '切换为正序' : '切换为倒序'}
+                  title={tocReversed ? '当前倒序，点击切回正序' : '切换为倒序'}
+                  onClick={() => setTocReversed((v) => !v)}
+                  className={cn(tocReversed && 'border-brand/40 text-brand')}
+                >
+                  <ArrowDownUp />
+                </Button>
+              </div>
+            ) : null}
+          </SheetHeader>
+
+          {tocTab === 'toc' ? (
+            <nav className='min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-6'>
+              {filteredLoose.length > 0 ? (
+                <ChapterList
+                  novelId={detail.id}
+                  chapters={filteredLoose}
+                  currentId={chapter.chapter.id}
+                  activeRef={activeTocItemRef}
+                  onPick={() => {
+                    pendingScrollRatioRef.current = 0
+                    setTocOpen(false)
+                  }}
+                />
+              ) : null}
+              {filteredVolumes.map((volume) => (
+                <div key={volume.id}>
+                  <h4 className='sticky top-0 z-10 bg-popover/95 px-3 py-1.5 text-xs font-semibold text-muted-foreground backdrop-blur'>
+                    {volume.name}
+                  </h4>
+                  <ChapterList
+                    novelId={detail.id}
+                    chapters={volume.chapters}
+                    currentId={chapter.chapter.id}
+                    activeRef={activeTocItemRef}
+                    onPick={() => {
+                      pendingScrollRatioRef.current = 0
+                      setTocOpen(false)
+                    }}
+                  />
+                </div>
+              ))}
+              {normalizedTocQuery && filteredLoose.length === 0 && filteredVolumes.length === 0 ? (
+                <p className='px-3 py-10 text-center text-xs text-muted-foreground'>
+                  没有找到匹配的章节
+                </p>
+              ) : null}
+            </nav>
+          ) : (
+            <div className='min-h-0 flex-1 overflow-y-auto px-3 pb-6'>
+              {bookmarks.length === 0 ? (
+                <div className='flex flex-col items-center justify-center py-14 text-center'>
+                  <Bookmark className='size-8 text-muted-foreground/40' />
+                  <p className='mt-3 text-sm font-medium'>还没有书签</p>
+                  <p className='mt-1 text-xs text-muted-foreground'>
+                    阅读时点击书签图标或按 B 键，即可记录精确阅读位置。
+                  </p>
+                  <Button
+                    size='xs'
+                    variant='outline'
+                    className='mt-4'
+                    onClick={() => {
+                      toggleBookmark()
+                    }}
+                  >
+                    <Bookmark />
+                    收藏当前位置
+                  </Button>
+                </div>
+              ) : (
+                <ul className='space-y-2'>
+                  {bookmarks.map((item) => (
+                    <li
+                      key={item.id}
+                      className='group relative rounded-xl border border-border/70 bg-card/60 p-3 transition-colors hover:border-brand/40 hover:bg-card'
+                    >
+                      <button
+                        type='button'
+                        onClick={() => jumpToBookmark(item)}
+                        className='block w-full pr-7 text-left'
+                      >
+                        <div className='flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums'>
+                          <span>第 {item.chapterIndex} 章</span>
+                          <span>·</span>
+                          <span className='text-brand'>
+                            进度 {Math.round(item.scrollRatio * 100)}%
+                          </span>
+                        </div>
+                        <p className='mt-0.5 truncate text-sm font-medium text-foreground'>
+                          {item.chapterTitle}
+                        </p>
+                        {item.excerpt ? (
+                          <p className='mt-1 line-clamp-2 text-xs text-muted-foreground'>
+                            {item.excerpt}
+                          </p>
+                        ) : null}
+                      </button>
+                      <Button
+                        variant='ghost'
+                        size='icon-xs'
+                        aria-label='删除书签'
+                        onClick={() => removeBookmark(item.id)}
+                        className='absolute top-2.5 right-2 text-muted-foreground opacity-60 group-hover:opacity-100 hover:text-destructive'
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </SheetContent>
       </Sheet>
     </div>
   )
 }
 
-function ChapterButton({
-  novelId,
-  chapterId,
+function DockButton({
   label,
+  active = false,
+  onClick,
+  children,
 }: {
-  novelId: string
-  chapterId: string | null
   label: string
+  active?: boolean
+  onClick: () => void
+  children: React.ReactNode
 }) {
-  if (!chapterId) {
-    // 占位，让中间的“目录”按钮始终居中
-    return <span className='w-20' />
-  }
   return (
-    <Button
-      variant='outline'
-      size='sm'
-      render={<Link to='/read/$novelId/$chapterId' params={{ novelId, chapterId }} />}
+    <button
+      type='button'
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        'flex size-9 items-center justify-center rounded-xl transition-all duration-150 hover:bg-current/10 active:scale-95',
+        active && 'bg-brand/15 text-brand hover:bg-brand/20',
+      )}
     >
-      {label}
-    </Button>
+      {children}
+    </button>
   )
 }
 
@@ -208,34 +1530,48 @@ function ChapterList({
   novelId,
   chapters,
   currentId,
+  activeRef,
   onPick,
 }: {
   novelId: string
   chapters: ChapterSummary[]
   currentId: string
+  activeRef: React.RefObject<HTMLAnchorElement | null>
   onPick: () => void
 }) {
   return (
-    <ul>
-      {chapters.map((item) => (
-        <li key={item.id}>
-          <Link
-            to='/read/$novelId/$chapterId'
-            params={{ novelId, chapterId: item.id }}
-            onClick={onPick}
-            aria-current={item.id === currentId ? 'page' : undefined}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm hover:bg-muted',
-              item.id === currentId && 'bg-muted font-medium',
-            )}
-          >
-            <span className='w-7 shrink-0 text-right text-xs text-muted-foreground tabular-nums'>
-              {item.index}
-            </span>
-            <span className='truncate'>{item.title}</span>
-          </Link>
-        </li>
-      ))}
+    <ul className='space-y-0.5'>
+      {chapters.map((item) => {
+        const isCurrent = item.id === currentId
+        return (
+          <li key={item.id}>
+            <Link
+              ref={isCurrent ? activeRef : undefined}
+              to='/read/$novelId/$chapterId'
+              params={{ novelId, chapterId: item.id }}
+              onClick={onPick}
+              aria-current={isCurrent ? 'page' : undefined}
+              className={cn(
+                'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted',
+                isCurrent && 'bg-brand/15 font-medium text-brand ring-1 ring-brand/25',
+              )}
+            >
+              <span
+                className={cn(
+                  'w-7 shrink-0 text-right font-mono text-xs tabular-nums',
+                  isCurrent ? 'text-brand' : 'text-muted-foreground',
+                )}
+              >
+                {item.index}
+              </span>
+              <span className='min-w-0 flex-1 truncate'>{item.title}</span>
+              <span className='shrink-0 text-[10px] text-muted-foreground/70 tabular-nums'>
+                {formatWords(item.wordCount)}
+              </span>
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
 }

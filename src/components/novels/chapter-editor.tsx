@@ -1,7 +1,7 @@
 import { Link, useBlocker, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { ArrowLeft, Trash2 } from 'lucide-react'
-import { type FormEvent, useRef, useState } from 'react'
+import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '~/components/novels/confirm-dialog'
 import {
@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '~/components/ui/select'
 import { Textarea } from '~/components/ui/textarea'
+import { toast } from '~/components/ui/toast'
 import { countWords, formatWords, type NovelDetail } from '~/lib/novel-utils'
 import { deleteChapter, saveChapter } from '~/lib/novels'
 
@@ -58,8 +59,10 @@ export function ChapterEditor({
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // 保存或删除成功后是我们自己要离开，这时候不该再弹未保存的提示
   const leaving = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const words = countWords(content)
+  const readMinutes = Math.max(1, Math.round(words / 450))
   const dirty =
     title !== (chapter?.title ?? '') ||
     content !== (chapter?.content ?? '') ||
@@ -71,8 +74,10 @@ export function ChapterEditor({
     withResolver: true,
   })
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  const submitForm = useCallback(async () => {
+    if (pending || !title.trim()) {
+      return
+    }
     setPending(true)
     setError(null)
 
@@ -87,6 +92,11 @@ export function ChapterEditor({
         },
       })
       leaving.current = true
+      toast.add({
+        title: chapter ? '章节已保存' : '章节已创建',
+        description: title,
+        type: 'success',
+      })
       await router.invalidate()
       await router.navigate({ to: '/novels/$novelId', params: { novelId: detail.id } })
     } catch (caught) {
@@ -95,6 +105,23 @@ export function ChapterEditor({
     } finally {
       setPending(false)
     }
+  }, [pending, title, save, detail.id, chapter, volumeId, content, router])
+
+  // 支持 ⌘S / Ctrl+S 快捷保存
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        formRef.current?.requestSubmit()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void submitForm()
   }
 
   async function onDelete() {
@@ -105,6 +132,7 @@ export function ChapterEditor({
     try {
       await remove({ data: { novelId: detail.id, id: chapter.id } })
       leaving.current = true
+      toast.add({ title: '章节已删除', description: chapter.title, type: 'success' })
       await router.invalidate()
       await router.navigate({ to: '/novels/$novelId', params: { novelId: detail.id } })
     } catch (caught) {
@@ -118,25 +146,42 @@ export function ChapterEditor({
   ])
 
   return (
-    <div className='mx-auto w-full max-w-3xl flex-1 space-y-4 p-6'>
-      <Link
-        to='/novels/$novelId'
-        params={{ novelId: detail.id }}
-        className='inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground'
-      >
-        <ArrowLeft />
-        返回《{detail.name}》
-      </Link>
-      <h2 className='text-xl font-semibold'>{chapter ? '编辑章节' : '新增章节'}</h2>
+    <div className='animate-enter mx-auto w-full max-w-3xl flex-1 space-y-5 p-4 md:p-6'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <Link
+          to='/novels/$novelId'
+          params={{ novelId: detail.id }}
+          className='inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground'
+        >
+          <ArrowLeft className='size-4' />
+          返回《{detail.name}》
+        </Link>
+        {dirty ? (
+          <span className='animate-fade inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-400'>
+            <span className='size-1.5 animate-pulse rounded-full bg-amber-400' />
+            未保存更改
+          </span>
+        ) : null}
+      </div>
 
-      <form className='space-y-4' onSubmit={onSubmit}>
-        <div className='grid gap-4 sm:grid-cols-[1fr_16rem]'>
+      <div className='flex items-baseline justify-between gap-2'>
+        <h2 className='text-xl font-bold tracking-tight'>{chapter ? '编辑章节' : '新增章节'}</h2>
+        <span className='hidden text-xs text-muted-foreground sm:inline'>按 ⌘S 快捷保存</span>
+      </div>
+
+      <form
+        ref={formRef}
+        className='card-surface space-y-5 rounded-2xl border border-border/70 p-4 md:p-6'
+        onSubmit={onSubmit}
+      >
+        <div className='grid gap-4 sm:grid-cols-[1fr_15rem]'>
           <div className='space-y-2'>
             <Label htmlFor='chapter-title'>标题</Label>
             <Input
               id='chapter-title'
               required
               maxLength={200}
+              placeholder='例如：第一章 初入江湖'
               value={title}
               onChange={(event) => setTitle(event.target.value)}
             />
@@ -167,12 +212,13 @@ export function ChapterEditor({
           <div className='flex items-center justify-between'>
             <Label htmlFor='chapter-content'>正文</Label>
             <span className='text-xs text-muted-foreground tabular-nums'>
-              共 {formatWords(words)} 字
+              共 {formatWords(words)} 字 · 约 {readMinutes} 分钟阅读
             </span>
           </div>
           <Textarea
             id='chapter-content'
-            className='field-sizing-fixed min-h-[60vh] resize-y leading-7'
+            placeholder='开始书写正文内容…'
+            className='field-sizing-fixed min-h-[58vh] resize-y rounded-xl bg-background/50 p-4 text-[15px] leading-8'
             value={content}
             onChange={(event) => setContent(event.target.value)}
           />
@@ -180,12 +226,12 @@ export function ChapterEditor({
 
         {error ? <p className='text-sm text-destructive'>{error}</p> : null}
 
-        <div className='flex items-center justify-between'>
+        <div className='flex items-center justify-between border-t border-border/60 pt-4'>
           {chapter ? (
             <Button
               type='button'
               variant='ghost'
-              className='text-destructive hover:text-destructive'
+              className='text-destructive hover:bg-destructive/10 hover:text-destructive'
               onClick={() => setConfirmingDelete(true)}
             >
               <Trash2 />
@@ -194,8 +240,13 @@ export function ChapterEditor({
           ) : (
             <span />
           )}
-          <Button type='submit' disabled={pending}>
-            {pending ? '保存中…' : '保存'}
+          <Button
+            type='submit'
+            disabled={pending}
+            className='bg-brand text-brand-foreground shadow-sm shadow-brand/25 hover:bg-brand/90'
+          >
+            {pending ? <Loader2 className='animate-spin' /> : <Save />}
+            {pending ? '保存中…' : '保存章节'}
           </Button>
         </div>
       </form>
@@ -207,7 +258,7 @@ export function ChapterEditor({
         description={`确定删除「${chapter?.title ?? ''}」？此操作无法撤销。`}
         onConfirm={() => {
           setConfirmingDelete(false)
-          onDelete()
+          void onDelete()
         }}
       />
 

@@ -1,4 +1,5 @@
 import { useServerFn } from '@tanstack/react-start'
+import { Loader2 } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
@@ -20,6 +21,7 @@ import {
   SheetTitle,
 } from '~/components/ui/sheet'
 import { Textarea } from '~/components/ui/textarea'
+import { toast } from '~/components/ui/toast'
 import {
   type NovelDetail,
   type NovelStatus,
@@ -149,8 +151,10 @@ export function NovelForm({
       if (novel) {
         await saveExisting({ data: { id: novel.id, ...data } })
         id = novel.id
+        toast.add({ title: '小说资料已更新', description: draft.name, type: 'success' })
       } else {
         id = (await saveNew({ data })).id
+        toast.add({ title: '小说已创建', description: draft.name, type: 'success' })
       }
       onOpenChange(false)
       onSaved(id)
@@ -170,7 +174,7 @@ export function NovelForm({
             {novel ? '修改名称、封面、状态等信息。' : '先建一个空壳，分卷和章节进去之后再加。'}
           </SheetDescription>
         </SheetHeader>
-        <form className='flex flex-col gap-4 px-4 pb-2' onSubmit={onSubmit}>
+        <form className='flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2' onSubmit={onSubmit}>
           <div className='space-y-2'>
             <Label htmlFor='novel-name'>名称</Label>
             <Input
@@ -273,7 +277,12 @@ export function NovelForm({
           {error ? <p className='text-sm text-destructive'>{error}</p> : null}
 
           <SheetFooter className='px-0'>
-            <Button type='submit' disabled={pending}>
+            <Button
+              type='submit'
+              disabled={pending}
+              className='w-full bg-brand text-brand-foreground hover:bg-brand/90'
+            >
+              {pending ? <Loader2 className='animate-spin' /> : null}
               {pending ? '保存中…' : '保存'}
             </Button>
           </SheetFooter>

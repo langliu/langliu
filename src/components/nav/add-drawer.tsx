@@ -1,4 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
+import { FolderPlus, FolderTree, Link2, Loader2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
@@ -20,6 +21,7 @@ import {
   SheetTitle,
 } from '~/components/ui/sheet'
 import { Textarea } from '~/components/ui/textarea'
+import { toast } from '~/components/ui/toast'
 import {
   createCategory,
   createLink,
@@ -28,8 +30,15 @@ import {
   type NavLinkItem,
   updateLink,
 } from '~/lib/nav'
+import { cn } from '~/lib/utils'
 
 type Kind = 'category' | 'subcategory' | 'link'
+
+const KIND_OPTIONS = [
+  { value: 'link' as const, label: '导航地址', icon: Link2 },
+  { value: 'subcategory' as const, label: '小分类', icon: FolderTree },
+  { value: 'category' as const, label: '大分类', icon: FolderPlus },
+] as const
 
 export function AddDrawer({
   open,
@@ -73,14 +82,14 @@ export function AddDrawer({
       setSubcategoryId(editingLink.subcategoryId)
       return
     }
-    setKind('link')
+    setKind(subcategories.length > 0 ? 'link' : board.length > 0 ? 'subcategory' : 'category')
     setName('')
     setTitle('')
     setUrl('')
     setDescription('')
     setCategoryId(board[0]?.id ?? '')
     setSubcategoryId(board[0]?.subcategories[0]?.id ?? '')
-  }, [open, editingLink, board])
+  }, [open, editingLink, board, subcategories.length])
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -98,10 +107,13 @@ export function AddDrawer({
             description: description || undefined,
           },
         })
+        toast.add({ title: '站点已更新', description: title, type: 'success' })
       } else if (kind === 'category') {
         await createCategory({ data: { name } })
+        toast.add({ title: '已新增大分类', description: name, type: 'success' })
       } else if (kind === 'subcategory') {
         await createSubcategory({ data: { categoryId, name } })
+        toast.add({ title: '已新增小分类', description: name, type: 'success' })
       } else {
         await createLink({
           data: {
@@ -111,6 +123,7 @@ export function AddDrawer({
             description: description || undefined,
           },
         })
+        toast.add({ title: '已新增站点', description: title, type: 'success' })
       }
       onOpenChange(false)
       await router.invalidate()
@@ -125,42 +138,52 @@ export function AddDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side='right' className='sm:max-w-md'>
         <SheetHeader>
-          <SheetTitle>{isEditing ? '编辑站点' : '新增'}</SheetTitle>
+          <SheetTitle>{isEditing ? '编辑站点' : '新增内容'}</SheetTitle>
           <SheetDescription>
-            {isEditing ? '修改站点名称、地址或所属分类。' : '写入一条分类、小分类，或导航地址。'}
+            {isEditing
+              ? '修改站点名称、地址或所属分类。'
+              : '快速写入一条导航地址，或创建新的分类。'}
           </SheetDescription>
         </SheetHeader>
-        <form className='space-y-4 px-4 pb-2' onSubmit={onSubmit}>
+        <form className='flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2' onSubmit={onSubmit}>
           {isEditing ? null : (
             <div className='space-y-2'>
-              <Label>类型</Label>
-              <Select
-                value={kind}
-                onValueChange={(value) => value && setKind(value as Kind)}
-                items={{
-                  category: '大分类',
-                  subcategory: '小分类',
-                  link: '导航地址',
-                }}
+              <Label className='text-xs text-muted-foreground'>类型</Label>
+              <fieldset
+                aria-label='新增类型'
+                className='grid grid-cols-3 gap-1.5 rounded-xl border border-border/70 bg-muted/40 p-1'
               >
-                <SelectTrigger className='w-full'>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value='category'>大分类</SelectItem>
-                  <SelectItem value='subcategory'>小分类</SelectItem>
-                  <SelectItem value='link'>导航地址</SelectItem>
-                </SelectContent>
-              </Select>
+                {KIND_OPTIONS.map((option) => {
+                  const active = kind === option.value
+                  return (
+                    <button
+                      key={option.value}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() => setKind(option.value)}
+                      className={cn(
+                        'flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-150',
+                        active
+                          ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <option.icon className={cn('size-3.5', active && 'text-brand')} />
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </fieldset>
             </div>
           )}
 
           {!isEditing && kind === 'category' ? (
-            <div className='space-y-2'>
+            <div className='animate-fade space-y-2'>
               <Label htmlFor='category-name'>分类名</Label>
               <Input
                 id='category-name'
                 required
+                placeholder='例如：开发工具'
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
@@ -168,7 +191,7 @@ export function AddDrawer({
           ) : null}
 
           {!isEditing && kind === 'subcategory' ? (
-            <>
+            <div className='animate-fade space-y-4'>
               <div className='space-y-2'>
                 <Label>所属大分类</Label>
                 <Select
@@ -193,15 +216,16 @@ export function AddDrawer({
                 <Input
                   id='sub-name'
                   required
+                  placeholder='例如：文档与参考'
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
               </div>
-            </>
+            </div>
           ) : null}
 
           {isEditing || kind === 'link' ? (
-            <>
+            <div className='animate-fade space-y-4'>
               <div className='space-y-2'>
                 <Label>小分类</Label>
                 <Select
@@ -228,6 +252,7 @@ export function AddDrawer({
                 <Input
                   id='link-title'
                   required
+                  placeholder='站点标题'
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
@@ -238,7 +263,7 @@ export function AddDrawer({
                   id='link-url'
                   type='url'
                   required
-                  placeholder='https://'
+                  placeholder='https://example.com'
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                 />
@@ -248,17 +273,23 @@ export function AddDrawer({
                 <Textarea
                   id='link-desc'
                   rows={3}
+                  placeholder='可选，补充一段简介方便日后检索'
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                 />
               </div>
-            </>
+            </div>
           ) : null}
 
           {error ? <p className='text-sm text-destructive'>{error}</p> : null}
 
           <SheetFooter className='px-0'>
-            <Button type='submit' disabled={pending}>
+            <Button
+              type='submit'
+              disabled={pending}
+              className='w-full bg-brand text-brand-foreground hover:bg-brand/90'
+            >
+              {pending ? <Loader2 className='animate-spin' /> : null}
               {pending ? '保存中…' : '保存'}
             </Button>
           </SheetFooter>

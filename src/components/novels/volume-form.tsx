@@ -1,4 +1,5 @@
 import { useServerFn } from '@tanstack/react-start'
+import { Loader2 } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
@@ -12,6 +13,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '~/components/ui/sheet'
+import { toast } from '~/components/ui/toast'
 import { saveVolume } from '~/lib/novels'
 
 export function VolumeForm({
@@ -48,6 +50,11 @@ export function VolumeForm({
 
     try {
       await save({ data: { novelId, id: volume?.id, name } })
+      toast.add({
+        title: volume ? '分卷已重命名' : '已新增分卷',
+        description: name,
+        type: 'success',
+      })
       onOpenChange(false)
       onSaved()
     } catch (caught) {
@@ -66,7 +73,7 @@ export function VolumeForm({
             {volume ? '修改分卷名称，卷里的章节不受影响。' : '分卷用来给章节分组，比如“第一卷”。'}
           </SheetDescription>
         </SheetHeader>
-        <form className='flex flex-col gap-4 px-4 pb-2' onSubmit={onSubmit}>
+        <form className='flex flex-1 flex-col gap-4 px-4 pb-2' onSubmit={onSubmit}>
           <div className='space-y-2'>
             <Label htmlFor='volume-name'>名称</Label>
             <Input
@@ -81,7 +88,12 @@ export function VolumeForm({
           {error ? <p className='text-sm text-destructive'>{error}</p> : null}
 
           <SheetFooter className='px-0'>
-            <Button type='submit' disabled={pending}>
+            <Button
+              type='submit'
+              disabled={pending}
+              className='w-full bg-brand text-brand-foreground hover:bg-brand/90'
+            >
+              {pending ? <Loader2 className='animate-spin' /> : null}
               {pending ? '保存中…' : '保存'}
             </Button>
           </SheetFooter>
