@@ -1,5 +1,6 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import {
+  ArrowRight,
   BookOpen,
   Clapperboard,
   Command,
@@ -20,32 +21,53 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
 } from '~/components/ui/sidebar'
-import { TooltipProvider } from '~/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
+import { plan } from '~/data/plan'
 import { planNavItems } from '~/data/plan-nav'
 import { authClient } from '~/lib/auth-client'
 import type { NavCategory } from '~/lib/nav'
-import type { NovelSummary } from '~/lib/novel-utils'
+import type { NovelStatus, NovelSummary } from '~/lib/novel-utils'
 import { cn } from '~/lib/utils'
 
 type AppKey = 'nav' | 'novels' | 'plan'
 
 const APP_ITEMS = [
-  { key: 'nav' as const, label: '导航', icon: Compass, authOnly: true },
-  { key: 'novels' as const, label: '小说', icon: BookOpen, authOnly: true },
-  { key: 'plan' as const, label: '影视导航', icon: Clapperboard, authOnly: false },
+  { key: 'nav' as const, label: '个人导航', shortLabel: '导航', icon: Compass, authOnly: true },
+  { key: 'novels' as const, label: '小说书架', shortLabel: '小说', icon: BookOpen, authOnly: true },
+  {
+    key: 'plan' as const,
+    label: '影视导航',
+    shortLabel: '影视',
+    icon: Clapperboard,
+    authOnly: false,
+  },
 ] as const
 
-const DUAL_SIDEBAR_STYLE = { '--sidebar-width': '18.5rem' } as CSSProperties
+const DUAL_SIDEBAR_STYLE = {
+  '--sidebar-width': '18.5rem',
+  '--sidebar-width-icon': '3.25rem',
+} as CSSProperties
+
+const NOVEL_STATUS_DOT: Record<NovelStatus, string> = {
+  serializing: 'bg-brand',
+  completed: 'bg-emerald-400',
+  paused: 'bg-amber-400',
+}
+
+const planSectionCounts = new Map<string, number>(
+  plan.map((section) => [section.id, section.data.length]),
+)
+const totalPlanResources = plan.reduce((total, section) => total + section.data.length, 0)
 
 function countLinks(cat: NavCategory) {
   return cat.subcategories.reduce((total, sub) => total + sub.links.length, 0)
@@ -110,6 +132,24 @@ export function PageHeader({
   )
 }
 
+const navButtonClass =
+  'h-9 rounded-[9px] px-2.5 gap-2.5 text-[13px] text-sidebar-foreground/75 transition-all duration-150 hover:bg-white/[0.05] hover:text-foreground data-active:bg-white/[0.08]! data-active:font-medium data-active:text-foreground! data-active:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] data-active:ring-1 data-active:ring-white/[0.09] [&>svg]:size-4 [&>svg]:text-muted-foreground/75 hover:[&>svg]:text-foreground/90 data-active:[&>svg]:text-brand!'
+
+function CountPill({ count, active }: { count: number; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        'ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-medium tabular-nums transition-colors',
+        active
+          ? 'bg-brand/18 text-brand'
+          : 'bg-white/[0.04] text-muted-foreground/70 group-hover/menu-button:bg-white/[0.07] group-hover/menu-button:text-muted-foreground',
+      )}
+    >
+      {count}
+    </span>
+  )
+}
+
 function AppSidebar({
   email,
   board,
@@ -132,17 +172,28 @@ function AppSidebar({
   const onPlan = pathname.startsWith('/plan')
   const routeApp: AppKey = pathname.startsWith('/novels') ? 'novels' : onPlan ? 'plan' : 'nav'
   const [selectedApp, setSelectedApp] = useState<AppKey>(routeApp)
+  const [liveHash, setLiveHash] = useState(() => hash.replace(/^#/, ''))
 
   // 路由切换（如浏览器前进/后退或站内跳转）时，一级栏同步到当前应用
   useEffect(() => {
     setSelectedApp(routeApp)
   }, [routeApp])
 
+  // 监听页内锚点变化（/plan 分类跳转走原生 <a> 锚点，需要监听 hashchange 实时同步高亮）
+  useEffect(() => {
+    setLiveHash(hash.replace(/^#/, ''))
+    function onHashChange() {
+      setLiveHash(window.location.hash.replace(/^#/, ''))
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [hash])
+
   const visibleApps = email ? APP_ITEMS : APP_ITEMS.filter((item) => !item.authOnly)
   const rawCat = new URLSearchParams(searchStr).get('cat')
   const activeCat = rawCat && board.some((cat) => cat.id === rawCat) ? rawCat : null
-  const activeHash = hash.replace(/^#/, '')
   const totalLinks = board.reduce((total, cat) => total + countLinks(cat), 0)
+  const userName = email ? email.split('@')[0] || email : null
   const userInitial = email ? email.trim().charAt(0).toUpperCase() : null
 
   const closeMobile = () => {
@@ -164,6 +215,12 @@ function AppSidebar({
   }
 
   const activeMeta = APP_ITEMS.find((item) => item.key === selectedApp) ?? APP_ITEMS[0]
+  const headerSubtitle =
+    selectedApp === 'nav'
+      ? `${board.length} 个分类 · ${totalLinks} 个站点`
+      : selectedApp === 'novels'
+        ? `${novels.length} 本收藏`
+        : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
 
   // 跨过 /plan 边界时走整页跳转：影视导航带有可选统计脚本，不与个人导航/小说共享页面上下文
   const renderNavLink = (catId?: string) =>
@@ -188,17 +245,17 @@ function AppSidebar({
   return (
     <Sidebar variant='inset' collapsible='icon' className='overflow-hidden'>
       <div className='flex size-full flex-row overflow-hidden'>
-        {/* 一级菜单：最左侧独立的纯图标栏 */}
+        {/* 一级菜单：最左侧独立的纯图标应用切换栏 */}
         <Sidebar
           collapsible='none'
-          className='w-[calc(var(--sidebar-width-icon)+1px)]! shrink-0 border-r border-sidebar-border/80 group-data-[collapsible=icon]:border-r-0'
+          className='w-(--sidebar-width-icon)! shrink-0 border-r border-white/[0.06] bg-black/20 group-data-[collapsible=icon]:border-r-0 group-data-[collapsible=icon]:bg-transparent'
         >
-          <SidebarHeader className='items-center p-2 pt-2.5'>
-            <SidebarMenu>
-              <SidebarMenuItem>
+          <SidebarHeader className='items-center px-0 pt-2.5 pb-2'>
+            <SidebarMenu className='items-center'>
+              <SidebarMenuItem className='flex justify-center'>
                 <SidebarMenuButton
                   size='lg'
-                  className='group/brand size-8! justify-center p-0! hover:bg-transparent'
+                  className='group/brand size-9! justify-center rounded-[10px]! p-0! hover:bg-transparent'
                   tooltip={{ children: 'langliu', hidden: isMobile }}
                   render={
                     email ? (
@@ -219,29 +276,34 @@ function AppSidebar({
                     )
                   }
                 >
-                  <div className='flex aspect-square size-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-indigo-400 text-brand-foreground shadow-md ring-1 shadow-brand/25 ring-white/20 transition-transform duration-200 group-hover/brand:scale-105 group-active/brand:scale-95'>
-                    <Command className='size-4' />
+                  <div className='flex size-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-brand via-indigo-500 to-violet-500 text-brand-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_6px_16px_-6px_hsl(var(--brand)/0.7)] ring-white/20 transition-transform duration-200 group-hover/brand:scale-[1.04] group-active/brand:scale-95'>
+                    <Command className='size-[17px]' />
                   </div>
                   <span className='sr-only'>langliu</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
+            <div aria-hidden='true' className='mt-2 h-px w-5 bg-white/[0.08]' />
           </SidebarHeader>
 
           <SidebarContent>
-            <SidebarGroup className='p-2'>
+            <SidebarGroup className='px-0 py-1.5'>
               <SidebarGroupContent>
-                <SidebarMenu className='gap-2'>
+                <SidebarMenu className='items-center gap-2'>
                   {visibleApps.map((app) => {
                     const active = selectedApp === app.key
+                    const isCurrentRoute = routeApp === app.key
                     return (
-                      <SidebarMenuItem key={app.key} className='relative flex justify-center'>
+                      <SidebarMenuItem
+                        key={app.key}
+                        className='relative flex w-full justify-center'
+                      >
                         <span
                           aria-hidden='true'
                           className={cn(
-                            'pointer-events-none absolute top-1/2 -left-2 w-0.5 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-200',
+                            'pointer-events-none absolute top-1/2 left-0.5 w-[3px] -translate-y-1/2 rounded-full bg-brand transition-all duration-200',
                             active
-                              ? 'h-5 opacity-100 shadow-[0_0_8px_hsl(var(--brand))]'
+                              ? 'h-4 opacity-100 shadow-[0_0_8px_hsl(var(--brand)/0.85)]'
                               : 'h-0 opacity-0',
                           )}
                         />
@@ -249,14 +311,21 @@ function AppSidebar({
                           isActive={active}
                           onClick={() => selectApp(app.key)}
                           className={cn(
-                            'size-8 justify-center rounded-xl p-0 transition-all duration-200',
+                            'relative size-9! justify-center rounded-[10px]! p-0! transition-all duration-200',
                             active
-                              ? 'bg-brand/15! text-brand! ring-1 ring-brand/30'
-                              : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+                              ? 'bg-brand/16! text-brand! shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ring-1 ring-brand/35'
+                              : 'text-muted-foreground/75 hover:bg-white/[0.06] hover:text-foreground',
                           )}
                           tooltip={{ children: app.label, hidden: isMobile }}
                         >
-                          <app.icon className='transition-transform duration-200 group-hover/menu-item:scale-105' />
+                          <app.icon className='size-[17px] transition-transform duration-200 group-hover/menu-item:scale-105' />
+                          {/* 当预览其他应用菜单时，在当前所在应用图标右上角留一个微弱指示点 */}
+                          {isCurrentRoute && !active ? (
+                            <span
+                              aria-hidden='true'
+                              className='absolute top-1.5 right-1.5 size-1.5 rounded-full bg-brand/80'
+                            />
+                          ) : null}
                           <span className='sr-only'>{app.label}</span>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -267,13 +336,14 @@ function AppSidebar({
             </SidebarGroup>
           </SidebarContent>
 
-          <SidebarFooter className='items-center gap-2 p-2 pb-2.5'>
-            <SidebarMenu className='gap-1.5'>
+          {/* 仅在侧栏折叠为纯图标态时，在一级栏底部显示头像与登出/登录按钮 */}
+          <SidebarFooter className='hidden items-center gap-2 px-0 pb-2.5 group-data-[collapsible=icon]:flex'>
+            <SidebarMenu className='items-center gap-1.5'>
               {userInitial ? (
                 <SidebarMenuItem className='flex justify-center'>
                   <div
                     title={email ?? undefined}
-                    className='flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand/25 to-violet-500/25 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'
+                    className='flex size-8 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/25 to-violet-500/25 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'
                   >
                     {userInitial}
                   </div>
@@ -283,19 +353,19 @@ function AppSidebar({
                 {email ? (
                   <SidebarMenuButton
                     onClick={signOut}
-                    className='size-8 justify-center rounded-xl p-0 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive'
+                    className='size-8! justify-center rounded-[9px]! p-0! text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive'
                     tooltip={{ children: `登出（${email}）`, hidden: isMobile }}
                   >
-                    <LogOut />
+                    <LogOut className='size-4' />
                     <span className='sr-only'>登出</span>
                   </SidebarMenuButton>
                 ) : (
                   <SidebarMenuButton
                     render={<FullPageLink href='/login' />}
-                    className='size-8 justify-center rounded-xl p-0 text-muted-foreground transition-colors hover:bg-brand/15 hover:text-brand'
+                    className='size-8! justify-center rounded-[9px]! p-0! text-muted-foreground transition-colors hover:bg-brand/15 hover:text-brand'
                     tooltip={{ children: '登录', hidden: isMobile }}
                   >
-                    <LogIn />
+                    <LogIn className='size-4' />
                     <span className='sr-only'>登录</span>
                   </SidebarMenuButton>
                 )}
@@ -304,134 +374,267 @@ function AppSidebar({
           </SidebarFooter>
         </Sidebar>
 
-        {/* 二级菜单：展示当前选中应用的子菜单 */}
+        {/* 二级菜单：展示当前选中应用的子菜单与底部账号卡片 */}
         <Sidebar
           collapsible='none'
           className='w-auto min-w-0 flex-1 group-data-[collapsible=icon]:hidden'
         >
-          <SidebarHeader className='h-14 flex-row items-center justify-between border-b border-sidebar-border/80 px-3.5 py-0'>
-            <div className='flex min-w-0 items-center gap-2'>
-              <activeMeta.icon className='size-3.5 shrink-0 text-brand' />
-              <span className='truncate text-sm font-semibold tracking-tight text-foreground'>
-                {activeMeta.label}
-              </span>
+          <SidebarHeader className='px-3 pt-2.5 pb-2'>
+            <div className='flex items-center gap-2.5 px-0.5 py-0.5'>
+              <div className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/12 text-brand ring-1 ring-brand/20'>
+                <activeMeta.icon className='size-3.5' />
+              </div>
+              <div className='min-w-0 flex-1'>
+                <p className='truncate text-[13px] leading-tight font-semibold tracking-tight text-foreground'>
+                  {activeMeta.label}
+                </p>
+                <p className='mt-0.5 truncate text-[11px] leading-tight text-muted-foreground/75 tabular-nums'>
+                  {headerSubtitle}
+                </p>
+              </div>
             </div>
-            <span className='rounded-full bg-sidebar-accent px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums'>
-              {selectedApp === 'nav'
-                ? `${totalLinks} 站`
-                : selectedApp === 'novels'
-                  ? `${novels.length} 本`
-                  : `${planNavItems.length} 类`}
-            </span>
+            <div
+              aria-hidden='true'
+              className='mt-2 h-px bg-gradient-to-r from-white/[0.08] via-white/[0.04] to-transparent'
+            />
           </SidebarHeader>
 
-          <SidebarContent>
-            <SidebarGroup className='p-2'>
-              <SidebarGroupContent>
-                <SidebarMenu key={selectedApp} className='animate-slide-right gap-0.5'>
-                  {selectedApp === 'nav' ? (
-                    <>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          render={renderNavLink()}
-                          isActive={pathname === '/' && !activeCat}
-                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
-                        >
-                          <LayoutGrid className='text-muted-foreground group-data-active/menu-button:text-brand' />
-                          <span>全部</span>
-                          <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
-                            {totalLinks}
-                          </SidebarMenuBadge>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      {board.map((cat) => (
-                        <SidebarMenuItem key={cat.id}>
+          <SidebarContent className='px-2 py-1'>
+            <div key={selectedApp} className='animate-slide-right space-y-3'>
+              {selectedApp === 'nav' ? (
+                <>
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        <SidebarMenuItem>
                           <SidebarMenuButton
-                            render={renderNavLink(cat.id)}
-                            isActive={pathname === '/' && activeCat === cat.id}
-                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
+                            render={renderNavLink()}
+                            isActive={pathname === '/' && !activeCat}
+                            className={navButtonClass}
                           >
-                            <Folder />
-                            <span>{cat.name}</span>
-                            <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
-                              {countLinks(cat)}
-                            </SidebarMenuBadge>
+                            <LayoutGrid />
+                            <span className='truncate'>全部站点</span>
+                            <CountPill count={totalLinks} active={pathname === '/' && !activeCat} />
                           </SidebarMenuButton>
                         </SidebarMenuItem>
-                      ))}
-                    </>
-                  ) : null}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
 
-                  {selectedApp === 'novels' ? (
-                    <>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          render={renderNovelsLink()}
-                          isActive={pathname === '/novels'}
-                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
-                        >
-                          <Library />
-                          <span>全部小说</span>
-                          <SidebarMenuBadge className='rounded-md bg-sidebar-accent/80 px-1.5 text-[11px] tabular-nums'>
-                            {novels.length}
-                          </SidebarMenuBadge>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      {novels.map((novel) => (
-                        <SidebarMenuItem key={novel.id}>
+                  {board.length > 0 ? (
+                    <SidebarGroup className='p-0'>
+                      <SidebarGroupLabel className='h-6 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground/55'>
+                        分类目录
+                      </SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu className='gap-0.5'>
+                          {board.map((cat) => {
+                            const isActive = pathname === '/' && activeCat === cat.id
+                            return (
+                              <SidebarMenuItem key={cat.id}>
+                                <SidebarMenuButton
+                                  render={renderNavLink(cat.id)}
+                                  isActive={isActive}
+                                  className={navButtonClass}
+                                >
+                                  <Folder />
+                                  <span className='truncate'>{cat.name}</span>
+                                  <CountPill count={countLinks(cat)} active={isActive} />
+                                </SidebarMenuButton>
+                              </SidebarMenuItem>
+                            )
+                          })}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  ) : null}
+                </>
+              ) : null}
+
+              {selectedApp === 'novels' ? (
+                <>
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        <SidebarMenuItem>
                           <SidebarMenuButton
-                            render={renderNovelsLink(novel.id)}
-                            isActive={
+                            render={renderNovelsLink()}
+                            isActive={pathname === '/novels'}
+                            className={navButtonClass}
+                          >
+                            <Library />
+                            <span className='truncate'>全部小说</span>
+                            <CountPill count={novels.length} active={pathname === '/novels'} />
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+
+                  {novels.length > 0 ? (
+                    <SidebarGroup className='p-0'>
+                      <SidebarGroupLabel className='h-6 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground/55'>
+                        我的书架
+                      </SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu className='gap-0.5'>
+                          {novels.map((novel) => {
+                            const isActive =
                               pathname === `/novels/${novel.id}` ||
                               pathname.startsWith(`/novels/${novel.id}/`)
-                            }
-                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
-                          >
-                            <BookOpen />
-                            <span className='truncate'>{novel.name}</span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      ))}
-                    </>
+                            return (
+                              <SidebarMenuItem key={novel.id}>
+                                <SidebarMenuButton
+                                  render={renderNovelsLink(novel.id)}
+                                  isActive={isActive}
+                                  className={navButtonClass}
+                                >
+                                  <span
+                                    aria-hidden='true'
+                                    className={cn(
+                                      'size-1.5 shrink-0 rounded-full',
+                                      NOVEL_STATUS_DOT[novel.status],
+                                    )}
+                                  />
+                                  <span className='min-w-0 flex-1 truncate'>{novel.name}</span>
+                                  <CountPill count={novel.chapterCount} active={isActive} />
+                                </SidebarMenuButton>
+                              </SidebarMenuItem>
+                            )
+                          })}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
                   ) : null}
+                </>
+              ) : null}
 
-                  {selectedApp === 'plan' ? (
-                    <>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          render={
-                            <FullPageLink href={onPlan ? '#top' : '/plan'} onClick={closeMobile} />
-                          }
-                          isActive={onPlan && (!activeHash || activeHash === 'top')}
-                          className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
-                        >
-                          <MapIcon />
-                          <span>全部影视</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      {planNavItems.map((item) => (
-                        <SidebarMenuItem key={item.id}>
+              {selectedApp === 'plan' ? (
+                <>
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        <SidebarMenuItem>
                           <SidebarMenuButton
                             render={
                               <FullPageLink
-                                href={onPlan ? `#${item.id}` : `/plan#${item.id}`}
-                                onClick={closeMobile}
+                                href={onPlan ? '#top' : '/plan'}
+                                onClick={() => {
+                                  if (onPlan) {
+                                    setLiveHash('top')
+                                  }
+                                  closeMobile()
+                                }}
                               />
                             }
-                            isActive={onPlan && activeHash === item.id}
-                            className='rounded-lg transition-all duration-150 data-active:bg-brand/12 data-active:font-medium data-active:text-foreground data-active:ring-1 data-active:ring-brand/25'
+                            isActive={onPlan && (!liveHash || liveHash === 'top')}
+                            className={navButtonClass}
                           >
-                            <item.icon />
-                            <span>{item.title}</span>
+                            <MapIcon />
+                            <span className='truncate'>全部影视</span>
+                            <CountPill
+                              count={totalPlanResources}
+                              active={onPlan && (!liveHash || liveHash === 'top')}
+                            />
                           </SidebarMenuButton>
                         </SidebarMenuItem>
-                      ))}
-                    </>
-                  ) : null}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupLabel className='h-6 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground/55'>
+                      资源频道
+                    </SidebarGroupLabel>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        {planNavItems.map((item) => {
+                          const isActive = onPlan && liveHash === item.id
+                          const count = planSectionCounts.get(item.id) ?? 0
+                          return (
+                            <SidebarMenuItem key={item.id}>
+                              <SidebarMenuButton
+                                render={
+                                  <FullPageLink
+                                    href={onPlan ? `#${item.id}` : `/plan#${item.id}`}
+                                    onClick={() => {
+                                      if (onPlan) {
+                                        setLiveHash(item.id)
+                                      }
+                                      closeMobile()
+                                    }}
+                                  />
+                                }
+                                isActive={isActive}
+                                className={navButtonClass}
+                              >
+                                <item.icon />
+                                <span className='truncate'>{item.title}</span>
+                                <CountPill count={count} active={isActive} />
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          )
+                        })}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+                </>
+              ) : null}
+            </div>
           </SidebarContent>
+
+          {/* 底部账号卡片 / 登录入口 */}
+          <SidebarFooter className='p-2.5 pt-2'>
+            <div
+              aria-hidden='true'
+              className='mb-2 h-px bg-gradient-to-r from-white/[0.08] via-white/[0.04] to-transparent'
+            />
+            {email ? (
+              <div className='flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.025] p-2 transition-colors hover:border-white/[0.11] hover:bg-white/[0.04]'>
+                <div className='flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/30 to-violet-500/30 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'>
+                  {userInitial}
+                </div>
+                <div className='min-w-0 flex-1'>
+                  <p className='truncate text-xs leading-tight font-medium text-foreground'>
+                    {userName}
+                  </p>
+                  <p className='mt-0.5 truncate text-[11px] leading-tight text-muted-foreground/70'>
+                    {email}
+                  </p>
+                </div>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type='button'
+                        aria-label='退出登录'
+                        onClick={signOut}
+                        className='flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/75 transition-colors hover:bg-destructive/15 hover:text-destructive'
+                      />
+                    }
+                  >
+                    <LogOut className='size-3.5' />
+                  </TooltipTrigger>
+                  <TooltipContent side='top'>退出登录</TooltipContent>
+                </Tooltip>
+              </div>
+            ) : (
+              <a
+                href='/login'
+                onClick={closeMobile}
+                className='group flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 transition-all hover:border-brand/40 hover:bg-brand/10'
+              >
+                <div className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-brand'>
+                  <LogIn className='size-3.5' />
+                </div>
+                <div className='min-w-0 flex-1'>
+                  <p className='text-xs font-medium text-foreground'>登录工作台</p>
+                  <p className='text-[11px] text-muted-foreground/75'>管理导航与小说书架</p>
+                </div>
+                <ArrowRight className='size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand' />
+              </a>
+            )}
+          </SidebarFooter>
         </Sidebar>
       </div>
     </Sidebar>
