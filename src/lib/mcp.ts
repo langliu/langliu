@@ -3,6 +3,8 @@ import { and, asc, eq, like, or, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { getDb } from './db'
+import { registerNovelMcpTools } from './mcp-novels'
+import { registerPlanMcpTools } from './mcp-plan'
 import { category, navLink, subcategory } from './schema'
 
 function jsonContent(data: unknown) {
@@ -55,8 +57,8 @@ async function upsertSubcategory(categoryName: string, subcategoryName: string) 
   return sub
 }
 
-export function createNavMcpServer() {
-  const server = new McpServer({ name: 'nav', version: '0.1.0' })
+export function createMcpServer() {
+  const server = new McpServer({ name: 'langliu', version: '0.2.0' })
 
   server.registerTool(
     'list_categories',
@@ -214,5 +216,10 @@ export function createNavMcpServer() {
     },
   )
 
+  registerPlanMcpTools(server)
+  registerNovelMcpTools(server)
+
   return server
 }
+
+export const createNavMcpServer = createMcpServer

@@ -2,7 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { createFileRoute } from '@tanstack/react-router'
 import { env } from 'void/env'
 
-import { createNavMcpServer } from '~/lib/mcp'
+import { createMcpServer } from '~/lib/mcp'
 
 function jsonRpcResponse(
   status: number,
@@ -36,7 +36,7 @@ export const Route = createFileRoute('/mcp')({
 
         try {
           // 无状态模式：每个请求用独立的 server/transport，不保留会话。
-          const server = createNavMcpServer()
+          const server = createMcpServer()
           const transport = new WebStandardStreamableHTTPServerTransport({
             sessionIdGenerator: undefined,
           })
