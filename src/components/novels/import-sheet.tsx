@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { FileUp, TriangleAlert } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { NovelCover } from '~/components/novels/novel-cover'
 import { Button } from '~/components/ui/button'
@@ -25,6 +25,7 @@ import {
 import { Switch } from '~/components/ui/switch'
 import { Textarea } from '~/components/ui/textarea'
 import { parseEpub, type EpubBook } from '~/lib/epub'
+import { countNovelImages, extractEpubImageIds, replaceEpubImageUrls } from '~/lib/novel-image'
 import {
   formatWords,
   type NovelDetail,
@@ -32,7 +33,13 @@ import {
   novelStatuses,
   novelStatusLabels,
 } from '~/lib/novel-utils'
-import { createNovel, importChaptersBatch, saveVolume, uploadCover } from '~/lib/novels'
+import {
+  createNovel,
+  importChaptersBatch,
+  saveVolume,
+  uploadCover,
+  uploadNovelImage,
+} from '~/lib/novels'
 import {
   DEFAULT_SPLIT_SIZE,
   decodeTxt,
@@ -45,10 +52,12 @@ import {
 } from '~/lib/txt-split'
 
 const BATCH_SIZE = 40
+const IMAGE_UPLOAD_CONCURRENCY = 4
 const MIN_SPLIT_SIZE = 100
 
-type PreviewItem = { key: string; chapter: SplitChapter }
+type PreviewItem = { key: string; chapter: SplitChapter; imageCount: number }
 type PreviewGroup = { key: string; name: string; isVolume: boolean; items: PreviewItem[] }
+type ImportProgress = { phase: 'images' | 'chapters'; done: number; total: number }
 
 /** 选好的文件解析出来的内容 */
 type Source =
@@ -67,7 +76,11 @@ function toGroups(loose: SplitChapter[], volumes: SplitVolume[]): PreviewGroup[]
       key: 'loose',
       name: '未分卷',
       isVolume: false,
-      items: loose.map((chapter, i) => ({ key: `loose:${i}`, chapter })),
+      items: loose.map((chapter, i) => ({
+        key: `loose:${i}`,
+        chapter,
+        imageCount: countNovelImages(chapter.content),
+      })),
     })
   }
   volumes.forEach((volume, v) => {
@@ -78,7 +91,11 @@ function toGroups(loose: SplitChapter[], volumes: SplitVolume[]): PreviewGroup[]
       key: `v:${v}`,
       name: volume.name,
       isVolume: true,
-      items: volume.chapters.map((chapter, i) => ({ key: `v:${v}:${i}`, chapter })),
+      items: volume.chapters.map((chapter, i) => ({
+        key: `v:${v}:${i}`,
+        chapter,
+        imageCount: countNovelImages(chapter.content),
+      })),
     })
   })
   return groups
@@ -104,12 +121,15 @@ export function ImportSheet({
   const router = useRouter()
   const saveNew = useServerFn(createNovel)
   const upload = useServerFn(uploadCover)
+  const uploadImage = useServerFn(uploadNovelImage)
   const createVolume = useServerFn(saveVolume)
   const importBatch = useServerFn(importChaptersBatch)
 
   const fileInput = useRef<HTMLInputElement>(null)
   // 新建那一步成功后记下 ID：后面的章节导入失败、重试时接着往这本书里加
   const createdId = useRef<string | null>(null)
+  // 已上传的 EPUB 插图缓存（占位 id -> /novel-images/...），失败重试时不重复上传
+  const uploadedImages = useRef<Map<string, string>>(new Map())
 
   const [source, setSource] = useState<Source | null>(null)
   const [groups, setGroups] = useState<PreviewGroup[]>([])
@@ -118,7 +138,7 @@ export function ImportSheet({
   const [preambleMode, setPreambleMode] = useState<'drop' | 'keep'>('drop')
   const [parsing, setParsing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [progress, setProgress] = useState<{ imported: number; total: number } | null>(null)
+  const [progress, setProgress] = useState<ImportProgress | null>(null)
   // 新建一本书时带的资料，EPUB 里读出来的先填上
   const [name, setName] = useState('')
   const [author, setAuthor] = useState('')
@@ -126,6 +146,7 @@ export function ImportSheet({
   const [status, setStatus] = useState<NovelStatus>('serializing')
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
   const [coverFailed, setCoverFailed] = useState<string | null>(null)
+  const [imagesFailed, setImagesFailed] = useState<string | null>(null)
 
   const cover = coverUrl
   useEffect(() => {
@@ -148,8 +169,10 @@ export function ImportSheet({
     setIntro('')
     setStatus('serializing')
     setCoverFailed(null)
+    setImagesFailed(null)
     setCoverUrl(null)
     createdId.current = null
+    uploadedImages.current = new Map()
     if (fileInput.current) {
       fileInput.current.value = ''
     }
@@ -170,6 +193,9 @@ export function ImportSheet({
 
   async function onFile(file: File) {
     setError(null)
+    setCoverFailed(null)
+    setImagesFailed(null)
+    uploadedImages.current = new Map()
     setParsing(true)
     try {
       const buffer = await file.arrayBuffer()
@@ -216,9 +242,25 @@ export function ImportSheet({
   const creating = novel === null
   const busy = progress != null || parsing
 
-  const selectedItems = groups.flatMap((group) =>
-    group.items.filter((item) => selected.has(item.key)),
+  const selectedItems = useMemo(
+    () => groups.flatMap((group) => group.items.filter((item) => selected.has(item.key))),
+    [groups, selected],
   )
+  const selectedImageIds = useMemo(() => {
+    if (!book) {
+      return []
+    }
+    const ids = new Set<string>()
+    for (const item of selectedItems) {
+      for (const id of extractEpubImageIds(item.chapter.content)) {
+        if (book.images[id]) {
+          ids.add(id)
+        }
+      }
+    }
+    return Array.from(ids)
+  }, [book, selectedItems])
+
   const keepPreamble = preambleMode === 'keep' && Boolean(split?.preamble)
   const preambleOversized = Boolean(split && split.preamble.length > MAX_CHAPTER_CHARS)
   const totalChapters = selectedItems.length + (keepPreamble ? 1 : 0)
@@ -243,7 +285,12 @@ export function ImportSheet({
       return
     }
     setError(null)
-    setProgress({ imported: 0, total: totalChapters })
+    setImagesFailed(null)
+    setProgress(
+      selectedImageIds.length > 0
+        ? { phase: 'images', done: 0, total: selectedImageIds.length }
+        : { phase: 'chapters', done: 0, total: totalChapters },
+    )
 
     let imported = 0
     let novelId = novel?.id ?? createdId.current
@@ -273,6 +320,76 @@ export function ImportSheet({
         createdId.current = saved.id
       }
 
+      // 先并发上传选中章节引用的 EPUB 插图，再用真实地址替换占位符
+      if (book && selectedImageIds.length > 0) {
+        const pendingIds = selectedImageIds.filter(
+          (id) => !uploadedImages.current.has(id) && Boolean(book.images[id]),
+        )
+        let doneImages = selectedImageIds.length - pendingIds.length
+        setProgress({ phase: 'images', done: doneImages, total: selectedImageIds.length })
+
+        let cursor = 0
+        let failedImages = 0
+        let fatalError: Error | null = null
+
+        const uploadOne = async (id: string) => {
+          const image = book.images[id]
+          if (!image) {
+            return
+          }
+          const send = async () => {
+            const data = new FormData()
+            data.append('file', new File([image.blob], `${id}.${image.ext}`, { type: image.type }))
+            return (await uploadImage({ data })).url
+          }
+          try {
+            const url = await send()
+            uploadedImages.current.set(id, url)
+          } catch (firstError) {
+            const message = firstError instanceof Error ? firstError.message : ''
+            if (message.includes('对象存储未配置')) {
+              fatalError = firstError instanceof Error ? firstError : new Error(message)
+              return
+            }
+            // 单张网络波动时重试一次
+            try {
+              const url = await send()
+              uploadedImages.current.set(id, url)
+            } catch {
+              failedImages++
+            }
+          } finally {
+            doneImages++
+            setProgress({ phase: 'images', done: doneImages, total: selectedImageIds.length })
+          }
+        }
+
+        const workers = Array.from(
+          { length: Math.min(IMAGE_UPLOAD_CONCURRENCY, pendingIds.length) },
+          async () => {
+            while (!fatalError) {
+              const index = cursor++
+              if (index >= pendingIds.length) {
+                break
+              }
+              const id = pendingIds[index]
+              if (id) {
+                await uploadOne(id)
+              }
+            }
+          },
+        )
+        await Promise.all(workers)
+        if (fatalError) {
+          throw fatalError
+        }
+        if (failedImages > 0) {
+          setImagesFailed(`有 ${failedImages} 张插图上传失败，已跳过。`)
+        }
+      }
+
+      setProgress({ phase: 'chapters', done: 0, total: totalChapters })
+
       // 章节顺序 = 预览顺序：未分卷在前（阅读顺序也在最前），其后各卷
       const queue: { volumeName: string | null; chapters: { title: string; content: string }[] }[] =
         []
@@ -284,14 +401,25 @@ export function ImportSheet({
         if (items.length === 0) {
           continue
         }
+        const chapters = items
+          .map((item) => ({
+            title: item.chapter.title,
+            content: book
+              ? replaceEpubImageUrls(item.chapter.content, uploadedImages.current)
+              : item.chapter.content,
+          }))
+          .filter((chapter) => chapter.content.length > 0)
+        if (chapters.length === 0) {
+          continue
+        }
         queue.push({
           volumeName: group.isVolume ? group.name : null,
-          chapters: items.map((item) => ({
-            title: item.chapter.title,
-            content: item.chapter.content,
-          })),
+          chapters,
         })
       }
+
+      const actualTotalChapters = queue.reduce((sum, task) => sum + task.chapters.length, 0)
+      setProgress({ phase: 'chapters', done: 0, total: Math.max(actualTotalChapters, 1) })
 
       let volumeId: string | null = null
       let currentVolume: string | null | undefined
@@ -305,7 +433,11 @@ export function ImportSheet({
           const batch = buffer.slice(i, i + BATCH_SIZE)
           await importBatch({ data: { novelId, volumeId: targetVolume, chapters: batch } })
           imported += batch.length
-          setProgress({ imported, total: totalChapters })
+          setProgress({
+            phase: 'chapters',
+            done: imported,
+            total: Math.max(actualTotalChapters, 1),
+          })
         }
         buffer = []
       }
@@ -349,6 +481,9 @@ export function ImportSheet({
   if (coverFailed) {
     warnings.push(`封面没有上传成功：${coverFailed}`)
   }
+  if (imagesFailed) {
+    warnings.push(imagesFailed)
+  }
   const fileLabel =
     source === null
       ? null
@@ -374,8 +509,8 @@ export function ImportSheet({
           <SheetTitle>{creating ? '导入书籍' : '导入章节'}</SheetTitle>
           <SheetDescription>
             {creating
-              ? '支持 TXT 和 EPUB。EPUB 会读出书名、作者、简介、封面和目录；导入前可在下方预览核对。'
-              : '支持 TXT 和 EPUB，新章节会追加到这本书的末尾。导入前可在下方预览核对。'}
+              ? '支持 TXT 和 EPUB。EPUB 会读出书名、作者、简介、封面、插图和目录；导入前可在下方预览核对。'
+              : '支持 TXT 和 EPUB，新章节与插图会追加到这本书的末尾。导入前可在下方预览核对。'}
           </SheetDescription>
         </SheetHeader>
 
@@ -506,6 +641,7 @@ export function ImportSheet({
                   </span>{' '}
                   · 共 {groups.filter((g) => g.isVolume).length} 卷 {totalChapters} 章 · 约{' '}
                   {formatWords(selectedWords)} 字
+                  {selectedImageIds.length > 0 ? ` · ${selectedImageIds.length} 张插图` : ''}
                 </p>
                 {warnings.map((warning) => (
                   <p key={warning} className='flex items-start gap-1 text-destructive'>
@@ -609,7 +745,11 @@ export function ImportSheet({
                               <span className='shrink-0 text-xs text-destructive'>超长</span>
                             ) : (
                               <span className='shrink-0 text-xs text-muted-foreground tabular-nums'>
-                                {formatWords(item.chapter.wordCount)} 字
+                                {item.imageCount > 0 && item.chapter.wordCount === 0
+                                  ? `${item.imageCount} 张图`
+                                  : item.imageCount > 0
+                                    ? `${formatWords(item.chapter.wordCount)} 字 · ${item.imageCount} 图`
+                                    : `${formatWords(item.chapter.wordCount)} 字`}
                               </span>
                             )}
                           </li>
@@ -628,11 +768,15 @@ export function ImportSheet({
               <div className='h-1.5 overflow-hidden rounded-full bg-muted'>
                 <div
                   className='h-full rounded-full bg-primary transition-all'
-                  style={{ width: `${Math.round((progress.imported / progress.total) * 100)}%` }}
+                  style={{
+                    width: `${Math.round((progress.done / Math.max(progress.total, 1)) * 100)}%`,
+                  }}
                 />
               </div>
               <p className='text-xs text-muted-foreground tabular-nums'>
-                正在导入 {progress.imported} / {progress.total} 章…
+                {progress.phase === 'images'
+                  ? `正在上传插图 ${progress.done} / ${progress.total} 张…`
+                  : `正在导入 ${progress.done} / ${progress.total} 章…`}
               </p>
             </div>
           ) : null}
@@ -642,7 +786,9 @@ export function ImportSheet({
           <SheetFooter className='border-t px-4 py-3'>
             <Button onClick={onImport} disabled={busy || !canImport}>
               {progress
-                ? `导入中 ${progress.imported}/${progress.total}`
+                ? progress.phase === 'images'
+                  ? `上传插图 ${progress.done}/${progress.total}`
+                  : `导入中 ${progress.done}/${progress.total}`
                 : `导入 ${totalChapters} 章`}
             </Button>
           </SheetFooter>

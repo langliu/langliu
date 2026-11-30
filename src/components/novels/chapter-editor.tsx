@@ -1,6 +1,6 @@
 import { Link, useBlocker, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, ImagePlus, Loader2, Save, Trash2 } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '~/components/novels/confirm-dialog'
@@ -26,8 +26,14 @@ import {
 } from '~/components/ui/select'
 import { Textarea } from '~/components/ui/textarea'
 import { toast } from '~/components/ui/toast'
+import {
+  countNovelImages,
+  formatNovelImageMarkdown,
+  NOVEL_IMAGE_ACCEPT,
+  NOVEL_IMAGE_MAX_BYTES,
+} from '~/lib/novel-image'
 import { countWords, formatWords, type NovelDetail } from '~/lib/novel-utils'
-import { deleteChapter, saveChapter } from '~/lib/novels'
+import { deleteChapter, saveChapter, uploadNovelImage } from '~/lib/novels'
 
 /** 未分卷在下拉里的值；空字符串被 Base UI 用来表示“没有选中项”，不能当普通值用。 */
 const NO_VOLUME = 'none'
@@ -51,17 +57,22 @@ export function ChapterEditor({
   const router = useRouter()
   const save = useServerFn(saveChapter)
   const remove = useServerFn(deleteChapter)
+  const uploadImage = useServerFn(uploadNovelImage)
   const [title, setTitle] = useState(chapter?.title ?? '')
   const [content, setContent] = useState(chapter?.content ?? '')
   const [volumeId, setVolumeId] = useState(chapter?.volumeId ?? initialVolumeId ?? NO_VOLUME)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [uploadingImage, setUploadingImage] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // 保存或删除成功后是我们自己要离开，这时候不该再弹未保存的提示
   const leaving = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
 
   const words = countWords(content)
+  const imageCount = countNovelImages(content)
   const readMinutes = Math.max(1, Math.round(words / 450))
   const dirty =
     title !== (chapter?.title ?? '') ||
@@ -122,6 +133,36 @@ export function ChapterEditor({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     void submitForm()
+  }
+
+  async function onPickImage(file: File) {
+    if (file.size > NOVEL_IMAGE_MAX_BYTES) {
+      setError('单张插图最大 10MB')
+      return
+    }
+    setError(null)
+    setUploadingImage(true)
+    try {
+      const data = new FormData()
+      data.append('file', file)
+      const { url } = await uploadImage({ data })
+      const markdown = formatNovelImageMarkdown(url)
+      const el = textareaRef.current
+      const start = el?.selectionStart ?? content.length
+      const end = el?.selectionEnd ?? content.length
+      const prefix = start > 0 && content[start - 1] !== '\n' ? '\n' : ''
+      const suffix = end < content.length && content[end] !== '\n' ? '\n' : ''
+      const inserted = `${prefix}${markdown}${suffix}`
+      setContent((current) => `${current.slice(0, start)}${inserted}${current.slice(end)}`)
+      toast.add({ title: '插图已插入正文', type: 'success' })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '插图上传失败')
+    } finally {
+      setUploadingImage(false)
+      if (imageInputRef.current) {
+        imageInputRef.current.value = ''
+      }
+    }
   }
 
   async function onDelete() {
@@ -209,13 +250,40 @@ export function ChapterEditor({
         </div>
 
         <div className='space-y-2'>
-          <div className='flex items-center justify-between'>
-            <Label htmlFor='chapter-content'>正文</Label>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='flex items-center gap-2'>
+              <Label htmlFor='chapter-content'>正文</Label>
+              <input
+                ref={imageInputRef}
+                type='file'
+                accept={NOVEL_IMAGE_ACCEPT}
+                className='hidden'
+                disabled={pending || uploadingImage}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) {
+                    void onPickImage(file)
+                  }
+                }}
+              />
+              <Button
+                type='button'
+                size='xs'
+                variant='outline'
+                disabled={pending || uploadingImage}
+                onClick={() => imageInputRef.current?.click()}
+              >
+                {uploadingImage ? <Loader2 className='animate-spin' /> : <ImagePlus />}
+                {uploadingImage ? '上传中…' : '插入插图'}
+              </Button>
+            </div>
             <span className='text-xs text-muted-foreground tabular-nums'>
-              共 {formatWords(words)} 字 · 约 {readMinutes} 分钟阅读
+              共 {formatWords(words)} 字{imageCount > 0 ? ` · ${imageCount} 张插图` : ''} · 约{' '}
+              {readMinutes} 分钟阅读
             </span>
           </div>
           <Textarea
+            ref={textareaRef}
             id='chapter-content'
             placeholder='开始书写正文内容…'
             className='field-sizing-fixed min-h-[58vh] resize-y rounded-xl bg-background/50 p-4 text-[15px] leading-8'
@@ -242,7 +310,7 @@ export function ChapterEditor({
           )}
           <Button
             type='submit'
-            disabled={pending}
+            disabled={pending || uploadingImage}
             className='bg-brand text-brand-foreground shadow-sm shadow-brand/25 hover:bg-brand/90'
           >
             {pending ? <Loader2 className='animate-spin' /> : <Save />}

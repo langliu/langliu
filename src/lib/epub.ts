@@ -11,6 +11,23 @@
  *   章节的不分卷。后台的未分卷章节排在所有分卷之前，所以正文开始前的零散页面
  *   （简介、扉页等）进未分卷，分卷之后才出现的顶层章节各自算一卷，阅读顺序才不会乱。
  */
+import {
+  formatCodeFence,
+  isCodeFenceClose,
+  parseCodeFenceOpen,
+  sanitizeCodeLanguage,
+} from './novel-code'
+import {
+  countNovelImages,
+  EPUB_IMAGE_SCHEME,
+  extractEpubImageIds,
+  formatNovelImageMarkdown,
+  NOVEL_IMAGE_MAX_BYTES,
+  type NovelImageExt,
+  novelImageExtensionFromBytes,
+  novelImageMimeForExt,
+  sanitizeImageAlt,
+} from './novel-image'
 import { countWords } from './novel-utils'
 import { cnNum, MAX_CHAPTER_CHARS, type SplitChapter, type SplitVolume } from './txt-split'
 import { readZip, type ZipReader } from './zip'
@@ -25,6 +42,10 @@ const COVER_TYPES = new Map([
 const COVER_MAX_BYTES = 2 * 1024 * 1024
 /** 小于这个大小的多半是占位图或图标，不像封面 */
 const COVER_MIN_BYTES = 512
+/** 小于这个大小的插图多半是 1x1 透明占位像素 */
+const MIN_IMAGE_BYTES = 100
+/** 占位符替换为 /novel-images/<uuid>.<ext> 后每张图多占的字符数预估 */
+const IMAGE_URL_GROWTH = 48
 /** 和服务端的章节标题、分卷名称、作者、简介上限一致 */
 const MAX_TITLE_CHARS = 200
 const MAX_VOLUME_NAME_CHARS = 100
@@ -41,12 +62,8 @@ const FALLBACK_PIECE_CHARS = 20000
 const VOLUME_PAGE_CHARS = 200
 /** 目录没列到的页面只剩这几个字时（题词、「完」），不算章节 */
 const ORNAMENT_WORDS = 10
-/** 一张图配不到这么多字的说明，算插图页 */
+/** 图片加不到这么多字的说明，算插图页（没列进目录时并入所属章节） */
 const CAPTION_CHARS = 200
-/** 一张图配不到这么多字：插图比正文还多的书（漫画、画册），提醒一声 */
-const IMAGE_MIN_WORDS = 400
-/** 书里正文（不算插图页）有这么多字以上时，插图页不要 */
-const CAPTION_MIN_BODY_WORDS = 1000
 /** 整本书不到这么多字，就当它没有可导入的文字 */
 const MIN_BOOK_WORDS = 500
 /** 标题只看正文开头这几行，再往后的标题元素只是小节标题 */
@@ -162,6 +179,14 @@ const DECLARED_ENCODING = /encoding\s*=\s*["']([\w-]+)["']/i
 const CHAPTER_NUMERAL = /第([0-9零〇一二三四五六七八九十百千万两]+)(?=[章节回卷部集话])/g
 const PUNCTUATION = /[\s\p{P}\p{S}]+/gu
 
+export type EpubImage = {
+  id: string
+  blob: Blob
+  type: string
+  ext: NovelImageExt
+  size: number
+}
+
 export type EpubBook = {
   title: string
   author: string
@@ -171,6 +196,8 @@ export type EpubBook = {
   coverNote: string | null
   loose: SplitChapter[]
   volumes: SplitVolume[]
+  /** 章节正文中通过 epub-img:<id> 引用的插图，导入时上传到对象存储并替换 */
+  images: Record<string, EpubImage>
   warnings: string[]
 }
 
@@ -202,7 +229,18 @@ type TocEntry = {
   anchorText: string | null
 }
 
-type RawLine = { text: string; heading: boolean }
+type RawLine = {
+  text: string
+  heading: boolean
+  image?: boolean
+  code?: boolean
+  codeLine?: boolean
+  codeLang?: string
+}
+
+type PendingImageSource =
+  | { kind: 'zip'; zipPath: string }
+  | { kind: 'data'; bytes: Uint8Array<ArrayBuffer> }
 
 export async function parseEpub(
   buffer: ArrayBuffer,
@@ -241,6 +279,70 @@ export async function parseEpub(
 
   const warnings: string[] = []
   const bookTitle = normalize(cleanLabel(first(all(metadata, 'title'))?.textContent ?? ''))
+  const cover = await extractCover(zip, opf, items)
+  const coverEntryKey = cover.entryPath?.toLowerCase() ?? null
+
+  const imageSources = new Map<string, PendingImageSource>()
+  const imageIdBySourceKey = new Map<string, string>()
+  let nextImageSeq = 0
+
+  const registerImageElement = (element: Element, fileDir: string): string | null => {
+    const rawHref = readImageHref(element)
+    if (!rawHref) {
+      return null
+    }
+    const alt = cleanImageAlt(attr(element, 'alt') ?? attr(element, 'title'))
+
+    if (rawHref.startsWith('data:')) {
+      const bytes = decodeDataImage(rawHref)
+      if (!bytes || bytes.byteLength < MIN_IMAGE_BYTES) {
+        return null
+      }
+      const existing = imageIdBySourceKey.get(rawHref)
+      if (existing) {
+        return formatNovelImageMarkdown(`${EPUB_IMAGE_SCHEME}${existing}`, alt)
+      }
+      const id = `img-${++nextImageSeq}`
+      imageIdBySourceKey.set(rawHref, id)
+      imageSources.set(id, { kind: 'data', bytes })
+      return formatNovelImageMarkdown(`${EPUB_IMAGE_SCHEME}${id}`, alt)
+    }
+
+    if (/^(?:https?:|mailto:|javascript:|#)/i.test(rawHref)) {
+      return null
+    }
+    const cleanHref = (rawHref.split('#')[0] ?? '').split('?')[0] ?? ''
+    if (!cleanHref) {
+      return null
+    }
+    const resolved = resolvePath(fileDir, cleanHref)
+    const zipPath = zip.locate(resolved)
+    if (!zipPath) {
+      return null
+    }
+    const key = `zip:${zipPath.toLowerCase()}`
+    let id = imageIdBySourceKey.get(key)
+    if (!id) {
+      id = `img-${++nextImageSeq}`
+      imageIdBySourceKey.set(key, id)
+      imageSources.set(id, { kind: 'zip', zipPath })
+    }
+    return formatNovelImageMarkdown(`${EPUB_IMAGE_SCHEME}${id}`, alt)
+  }
+
+  const isOnlyCoverImages = (content: string): boolean => {
+    if (!coverEntryKey) {
+      return false
+    }
+    const ids = extractEpubImageIds(content)
+    if (ids.length === 0) {
+      return false
+    }
+    return ids.every((id) => {
+      const source = imageSources.get(id)
+      return source?.kind === 'zip' && source.zipPath.toLowerCase() === coverEntryKey
+    })
+  }
 
   /**
    * 按目录把每个正文文件切开、归到卷里。有的目录项锚点落空，或者落到的位置上看不到目录名
@@ -263,9 +365,7 @@ export async function parseEpub(
     const headingFiles = new Map<string, string[]>()
     // 锚点落空、或者指错了地方的目录项
     const doubtful = new Set<TocEntry>()
-    // 一张图配一两行说明的页面 → 图的张数。书里正文够多时丢掉，
-    // 整本都是图配几行字（绘本、漫画）时才当正文留下
-    const captions = new Map<SplitChapter, number>()
+    // 未列进目录的卷前彩插/插图页合并为一章
     // 目录没列到的文件跟着它前面的卷走；还没出现过卷时进未分卷
     let current: SplitVolume | null = null
     // 最近放进去的那一章，以及它所在的列表；目录没列到的文件可能要接在它后面
@@ -276,7 +376,6 @@ export async function parseEpub(
     // 没有分卷的分组用空字符串做键
     const volumePageText = new Map<string, { name: string; content: string }>()
     let unresolved = 0
-    let images = 0
 
     // 正文开始前目录没列到、也叫不出名字的几页（扉页、作者介绍）合成一章
     let frontMatter: SplitChapter | null = null
@@ -343,7 +442,7 @@ export async function parseEpub(
       }
       const previous = placed.chapter
       const merged = [previous.content, content].filter(Boolean).join('\n')
-      if (merged.length <= MAX_CHAPTER_CHARS) {
+      if (merged.length + countNovelImages(merged) * IMAGE_URL_GROWTH <= MAX_CHAPTER_CHARS) {
         previous.content = merged
         previous.wordCount = countWords(merged)
         return
@@ -377,7 +476,8 @@ export async function parseEpub(
       }
 
       const root = first(all(doc, 'body')) ?? doc.documentElement
-      const imageCount = root.querySelectorAll('img').length
+      const fileDir = dirOf(name)
+      const onImage = (element: Element) => registerImageElement(element, fileDir)
       for (const heading of Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6'))) {
         const text = labelKey(cleanLine(heading.textContent ?? ''))
         if (text && text.length <= MAX_TITLE_CHARS) {
@@ -392,12 +492,11 @@ export async function parseEpub(
         doubtful.add(entry)
       }
 
-      let kept = 0
       const emit = (chapter: SplitChapter | null, entry: TocEntry, lines: RawLine[]) => {
         if (!chapter) {
           return
         }
-        kept++
+        const hasImages = countNovelImages(chapter.content) > 0
         if (
           entry.anchorText === null &&
           !isWeakLabel(entry.label) &&
@@ -411,12 +510,17 @@ export async function parseEpub(
           place(chapter, volumeName, true)
           return
         }
-        // 分组自己的页面多半只有卷名和一行副标题，单独成章太零碎，
-        // 留给这一组接下来的第一章；只有个标题、几行题词的章节首页也一样
+        // 分组自己的页面多半只有卷名、副标题或卷插图，留给这一组接下来的第一章；
+        // 目录里明确的叶子插图页（彩插、地图等）单独成章，不丢弃
         const bare =
-          normalize(chapter.content) === normalize(chapter.title) ||
-          countWords(chapter.content) <= ORNAMENT_WORDS
-        if ((!entry.leaf || bare) && chapter.content.length <= VOLUME_PAGE_CHARS) {
+          !hasImages &&
+          (normalize(chapter.content) === normalize(chapter.title) ||
+            countWords(chapter.content) <= ORNAMENT_WORDS)
+        const volumeIntro =
+          !entry.leaf &&
+          (chapter.content.length <= VOLUME_PAGE_CHARS ||
+            (hasImages && countWords(chapter.content) <= VOLUME_PAGE_CHARS))
+        if (volumeIntro || (bare && chapter.content.length <= VOLUME_PAGE_CHARS)) {
           const key = volumeName ?? ''
           const earlier = volumePageText.get(key)
           volumePageText.set(key, {
@@ -434,29 +538,60 @@ export async function parseEpub(
 
       if (plans.length === 0) {
         // 目录没列到（或锚点全部失效）的文件
-        const lines = stripTocEcho(extractWhole(root), tocLabels)
+        const lines = stripTocEcho(extractWhole(root, onImage), tocLabels)
         const chapter = buildChapter(lines, null, baseName(name))
         // 只有一句题词、一个「完」字的页面不算章节；卖书公众号的广告页也不要
         const words = chapter ? countWords(chapter.content) : 0
+        const chapterImageCount = chapter ? countNovelImages(chapter.content) : 0
         if (chapter && AD_PAGE_PATTERN.test(chapter.content) && words <= 400) {
           continue
         }
-        if (chapter && words > ORNAMENT_WORDS) {
-          kept++
+        // 仅含封面图的未收录封面页不重复导入为章节（封面已单独提取）
+        if (chapter && words <= ORNAMENT_WORDS && isOnlyCoverImages(chapter.content)) {
+          continue
+        }
+        if (chapter && (words > ORNAMENT_WORDS || chapterImageCount > 0)) {
           const placed = last()
           const previous = placed?.listed ? placed.chapter : null
-          if ((!placed || placed.chapter === frontMatter) && isTitlePage(lines, bookTitle)) {
+          if (
+            chapterImageCount === 0 &&
+            (!placed || placed.chapter === frontMatter) &&
+            isTitlePage(lines, bookTitle)
+          ) {
             // 扉页：只有书名、作者、出版社几行
             continue
           }
-          if (imageCount > 0 && chapter.content.length <= CAPTION_CHARS) {
-            // 一张图配几行说明：标题就用第一行说明，不接在上一章后面
-            chapter.title = clip(chapter.content.split('\n')[0] ?? chapter.title, 40)
-            // 插图页插在章节中间：后面的文件照样接插图页前面那一章
-            const before = last()
-            place(chapter, currentName(), false)
-            lastPlaced = before
-            captions.set(chapter, imageCount)
+          if (chapterImageCount > 0 && words <= CAPTION_CHARS) {
+            // 独立插图页（含少量图注）：
+            // - 已进入正文且没有新章标题时并入上一章，保持图文连续；
+            // - 位于正文之前的彩插合并到卷前「插图」章
+            if (placed && isContinuation(lines, placed.chapter, name)) {
+              appendToPrevious(chapter.content)
+            } else if (!placed || placed.chapter === frontMatter) {
+              if (frontMatter) {
+                if (frontMatter.title === '扉页' && words === 0) {
+                  frontMatter.title = '插图'
+                }
+                frontMatter.content = [frontMatter.content, chapter.content]
+                  .filter(Boolean)
+                  .join('\n')
+                frontMatter.wordCount = countWords(frontMatter.content)
+              } else {
+                const firstTextLine = lines.find((line) => !line.image && !line.code)?.text ?? ''
+                chapter.title =
+                  chapter.title === baseName(name)
+                    ? clip(firstTextLine, 40) || '插图'
+                    : chapter.title
+                place(chapter, currentName(), false)
+                frontMatter = chapter
+              }
+            } else {
+              const firstTextLine = lines.find((line) => !line.image && !line.code)?.text ?? ''
+              if (chapter.title === baseName(name)) {
+                chapter.title = clip(firstTextLine, 40) || '插图'
+              }
+              place(chapter, currentName(), false)
+            }
           } else if (previous && isContinuation(lines, previous, name)) {
             // 目录名只是序号、后面接上来的正文第一行才是「第一部分」这样的章名
             const lead = isWeakLabel(previous.title) ? chapterLead(chapter) : null
@@ -470,10 +605,9 @@ export async function parseEpub(
             const named =
               chapter.title === baseName(name) ? guessFrontMatterName(lines) : chapter.title
             // 正文开始前目录没列到的页面（扉页、作者介绍）：前后几页合成一章
-            const placed = last()
             if (!named && (!placed || placed.chapter === frontMatter)) {
               const total = (frontMatter?.wordCount ?? 0) + words
-              const title = total >= 100 ? '前言' : '扉页'
+              const title = total >= 100 ? '前言' : chapterImageCount > 0 ? '插图' : '扉页'
               if (frontMatter) {
                 frontMatter.title = title
                 frontMatter.content = [frontMatter.content, chapter.content]
@@ -495,7 +629,10 @@ export async function parseEpub(
               }
               // 目录没收录的一小段（作者生卒年之类）：标题用第一行，不用文件名
               if (chapter.title === baseName(name) && words <= 30) {
-                chapter.title = clip(chapter.content.split('\n')[0] ?? chapter.title, 40)
+                const firstTextLine = lines.find((line) => !line.image && !line.code)?.text ?? ''
+                if (firstTextLine) {
+                  chapter.title = clip(firstTextLine, 40)
+                }
               }
               for (const piece of splitOversized(chapter, warnings)) {
                 place(piece, currentName(), false)
@@ -510,7 +647,9 @@ export async function parseEpub(
             anchors.set(plan.anchor, index)
           }
         })
-        const segments = extract(root, anchors).map((lines) => stripTocEcho(lines, tocLabels))
+        const segments = extract(root, anchors, onImage).map((lines) =>
+          stripTocEcho(lines, tocLabels),
+        )
         const chapters = mergeShadowChapters(
           segments.map((lines, index) => ({
             lines,
@@ -525,18 +664,19 @@ export async function parseEpub(
           }
         })
       }
-      images += kept > 0 ? imageCount : 0
     }
     if (report) {
       onProgress?.(spine.length, spine.length)
     }
 
-    // 留到最后的零星文字（这一组再没有别的章节），自己成一章
+    // 留到最后的零星文字或卷插图（这一组再没有别的章节），自己成一章
     for (const [key, page] of volumePageText) {
-      // 只剩一个标题、几行题词的（章节首页）：不要
+      const hasImages = countNovelImages(page.content) > 0
+      // 只剩一个标题、几行题词且不含插图的（章节首页）：不要
       if (
-        normalize(page.content) === normalize(page.name) ||
-        countWords(page.content) <= ORNAMENT_WORDS
+        !hasImages &&
+        (normalize(page.content) === normalize(page.name) ||
+          countWords(page.content) <= ORNAMENT_WORDS)
       ) {
         continue
       }
@@ -549,21 +689,8 @@ export async function parseEpub(
       }
     }
 
-    // 占位的空章节（标题页只有图）到最后也没等来正文，去掉。
-    // 插图说明页：书里正文够多就不要了
-    const chapters = loose.concat(...volumes.map((volume) => volume.chapters))
-    const bodyWords = chapters.reduce(
-      (sum, chapter) => sum + (captions.has(chapter) ? 0 : chapter.wordCount),
-      0,
-    )
-    const dropCaptions = bodyWords >= CAPTION_MIN_BODY_WORDS
-    if (dropCaptions) {
-      for (const count of captions.values()) {
-        images += count
-      }
-    }
-    const keep = (chapter: SplitChapter) =>
-      chapter.content !== '' && !(dropCaptions && captions.has(chapter))
+    // 占位的空章节到最后也没等来正文或插图，去掉
+    const keep = (chapter: SplitChapter) => chapter.content !== ''
     const keptLoose = loose.filter(keep)
     const keptVolumes = volumes
       .map((volume) => ({ ...volume, chapters: volume.chapters.filter(keep) }))
@@ -572,7 +699,6 @@ export async function parseEpub(
       loose: keptLoose,
       volumes: keptVolumes,
       unresolved,
-      images,
       doubtful,
       headingFiles,
     }
@@ -608,27 +734,98 @@ export async function parseEpub(
       result = await assemble(false)
     }
   }
-  const { loose, volumes, unresolved, images } = result
+  const { unresolved } = result
+  let { loose, volumes } = result
+
+  // 仅解压并校验最终保留章节实际引用的插图
+  const referencedIds = new Set<string>()
+  for (const chapter of loose.concat(...volumes.map((volume) => volume.chapters))) {
+    for (const id of extractEpubImageIds(chapter.content)) {
+      referencedIds.add(id)
+    }
+  }
+
+  const images: Record<string, EpubImage> = {}
+  const droppedIds = new Set<string>()
+  let unsupportedImages = 0
+  let oversizedImages = 0
+
+  for (const id of referencedIds) {
+    const source = imageSources.get(id)
+    if (!source) {
+      droppedIds.add(id)
+      continue
+    }
+    let bytes: Uint8Array<ArrayBuffer>
+    try {
+      bytes = source.kind === 'zip' ? await zip.bytes(source.zipPath) : source.bytes
+    } catch {
+      droppedIds.add(id)
+      continue
+    }
+    if (bytes.byteLength < MIN_IMAGE_BYTES) {
+      droppedIds.add(id)
+      continue
+    }
+    if (bytes.byteLength > NOVEL_IMAGE_MAX_BYTES) {
+      oversizedImages++
+      droppedIds.add(id)
+      continue
+    }
+    const ext = novelImageExtensionFromBytes(bytes)
+    if (!ext) {
+      unsupportedImages++
+      droppedIds.add(id)
+      continue
+    }
+    const type = novelImageMimeForExt(ext)
+    images[id] = {
+      id,
+      blob: new Blob([bytes], { type }),
+      type,
+      ext,
+      size: bytes.byteLength,
+    }
+  }
+
+  if (droppedIds.size > 0) {
+    const pruneChapter = (chapter: SplitChapter): SplitChapter | null => {
+      const cleaned = stripDroppedPlaceholders(chapter.content, droppedIds)
+      if (!cleaned) {
+        return null
+      }
+      return makeChapter(chapter.title, cleaned)
+    }
+    loose = loose.map(pruneChapter).filter((chapter): chapter is SplitChapter => chapter !== null)
+    volumes = volumes
+      .map((volume) => ({
+        ...volume,
+        chapters: volume.chapters
+          .map(pruneChapter)
+          .filter((chapter): chapter is SplitChapter => chapter !== null),
+      }))
+      .filter((volume) => volume.chapters.length > 0)
+  }
+
   const chapters = loose.concat(...volumes.map((volume) => volume.chapters))
   const words = chapters.reduce((sum, chapter) => sum + chapter.wordCount, 0)
-  // 整本没几行字，仅有的几行还是版权页之类：漫画、画册
+  const importedImageCount = Object.keys(images).length
   const boilerplateOnly = chapters.every(
     (chapter) => chapter.wordCount < 20 || COPYRIGHT_PAGE.test(chapter.content),
   )
-  if (words < MIN_BOOK_WORDS && boilerplateOnly) {
-    throw new Error('这本书里没有找到可导入的文字，可能整本都是图片')
+  if (words < MIN_BOOK_WORDS && boilerplateOnly && importedImageCount === 0) {
+    throw new Error('这本书里没有找到可导入的正文或插图')
   }
   if (unresolved > 0) {
     warnings.push(`有 ${unresolved} 个目录项在正文里找不到位置，已跳过。`)
   }
-  if (images > 0) {
-    // 封面、装饰小图不值得提，插图接近正文一半的（漫画、绘本）才提醒
-    if (images > 0 && images * IMAGE_MIN_WORDS > words) {
-      warnings.push(`书里有 ${images} 张插图没有导入，只保留了文字。`)
-    }
+  if (unsupportedImages > 0) {
+    warnings.push(`有 ${unsupportedImages} 张插图格式不支持，已跳过。`)
+  }
+  if (oversizedImages > 0) {
+    warnings.push(`有 ${oversizedImages} 张插图超过 10MB，已跳过。`)
   }
 
-  const cover = await extractCover(zip, opf, items)
   return {
     title: cleanLabel(first(all(metadata, 'title'))?.textContent ?? ''),
     author: clip(readAuthor(metadata), MAX_AUTHOR_CHARS),
@@ -637,6 +834,7 @@ export async function parseEpub(
     coverNote: cover.note,
     loose,
     volumes,
+    images,
     warnings,
   }
 }
@@ -1017,9 +1215,12 @@ function volumeName(label: string | null): string {
  * 按文档顺序收集文字，切成若干段。块级元素前后断行；标题元素里的文字带上标记，
  * 用来认章节标题；进入 `anchors` 里的元素就切换当前段，一个文件排了多章时靠它切章。
  */
+type ImageResolver = (element: Element) => string | null
+
 class Segments {
   private readonly buckets: RawLine[][]
   private readonly anchors: Map<Element, number>
+  private readonly onImage: ImageResolver | undefined
   /** 当前写到哪一段 */
   private active: number
   private firstHit = -1
@@ -1027,8 +1228,9 @@ class Segments {
   private any = false
   private onlyHeading = true
 
-  constructor(count: number, anchors: Map<Element, number>) {
+  constructor(count: number, anchors: Map<Element, number>, onImage?: ImageResolver) {
     this.anchors = anchors
+    this.onImage = onImage
     // 多出来的一格存第一个锚点之前的内容
     this.buckets = Array.from({ length: count + 1 }, () => [])
     this.active = count
@@ -1043,7 +1245,7 @@ class Segments {
       const target = this.firstHit >= 0 ? this.firstHit : 0
       this.buckets[target] = [...preamble, ...(this.buckets[target] ?? [])]
     }
-    return this.buckets.slice(0, -1)
+    return this.buckets.slice(0, -1).map(mergeCodeLines)
   }
 
   private visit(node: Node, heading: boolean) {
@@ -1058,13 +1260,6 @@ class Segments {
     }
     const element = node as Element
     const tag = element.localName.toLowerCase()
-    if (tag === 'br') {
-      this.breakLine()
-      return
-    }
-    if (SKIP_TAGS.has(tag) || isNote(element)) {
-      return
-    }
     const anchor = this.anchors.get(element)
     if (anchor !== undefined) {
       this.breakLine()
@@ -1072,6 +1267,55 @@ class Segments {
       if (this.firstHit < 0) {
         this.firstHit = anchor
       }
+    }
+    if (tag === 'br') {
+      this.breakLine()
+      return
+    }
+    if (tag === 'img') {
+      this.emitImage(element)
+      return
+    }
+    if (tag === 'svg') {
+      // 许多 EPUB 用 <svg><image href="..."/></svg> 包裹整页插图
+      for (const image of all(element, 'image')) {
+        this.emitImage(image)
+      }
+      return
+    }
+    if (SKIP_TAGS.has(tag) || isNote(element)) {
+      return
+    }
+    if (isPreBlock(element)) {
+      if (!isLineNumberGutter(element)) {
+        const rawCode = extractCodeText(element)
+        const fenced = formatCodeFence(rawCode, detectCodeLanguage(element))
+        if (fenced) {
+          this.breakLine()
+          this.buckets[this.active]?.push({ text: fenced, heading: false, code: true })
+        }
+      }
+      return
+    }
+    if (isCodeContainerElement(element)) {
+      const rawCode = extractCodeText(element)
+      const fenced = formatCodeFence(rawCode, detectCodeLanguage(element))
+      if (fenced) {
+        this.breakLine()
+        this.buckets[this.active]?.push({ text: fenced, heading: false, code: true })
+      }
+      return
+    }
+    if (isCodeLineElement(element)) {
+      const rawCode = extractCodeText(element)
+      this.breakLine()
+      this.buckets[this.active]?.push({
+        text: rawCode,
+        heading: false,
+        codeLine: true,
+        codeLang: detectCodeLanguage(element),
+      })
+      return
     }
     const block = BLOCK_TAGS.has(tag)
     if (block) {
@@ -1091,6 +1335,18 @@ class Segments {
     this.onlyHeading &&= heading
   }
 
+  private emitImage(element: Element) {
+    if (!this.onImage) {
+      return
+    }
+    const markdown = this.onImage(element)
+    if (!markdown) {
+      return
+    }
+    this.breakLine()
+    this.buckets[this.active]?.push({ text: markdown, heading: false, image: true })
+  }
+
   private breakLine() {
     const text = this.parts.join('')
     if (text.trim()) {
@@ -1108,13 +1364,257 @@ function isNote(element: Element): boolean {
   return type !== null && /\b(footnote|endnote|rearnote)\b/.test(type)
 }
 
-function extract(root: Node, anchors: Map<Element, number>): RawLine[][] {
-  return new Segments(Math.max(anchors.size, 1), anchors).run(root)
+const CODE_CONTAINER_TAGS = new Set(['div', 'blockquote', 'figure', 'section'])
+const CODE_BLOCK_CLASS_RE =
+  /(?:^|\s)(?:code|codeblock|code-?block|code-?box|code-?listing|code-?snippet|code-?sample|programlisting|sourcecode|source-?code|listing|preformatted|hljs|highlight|prism|daima)(?:\s|$)/i
+const CODE_LINE_CLASS_RE =
+  /(?:^|\s)(?:code|code[-_]?line|code[-_]?para|code[-_]?text|codeblock|code-?block|programlisting|sourcecode|source-?code|listing|daima)(?:\s|$)/i
+const LINE_NUMBER_CLASS_RE = /\b(?:linenos?|line-?num(?:ber)?s?|gutter)\b/i
+const INLINE_CODE_TAGS = new Set(['code', 'kbd', 'samp', 'tt'])
+const CODE_LINE_WRAPPER_TAGS = new Set(['div', 'p', 'li', 'tr'])
+
+function hasPreDescendant(element: Element): boolean {
+  return all(element, 'pre').length > 0
+}
+
+function hasMediaOrHeadingDescendant(element: Element): boolean {
+  return (
+    all(element, 'img').length > 0 ||
+    all(element, 'svg').length > 0 ||
+    Array.from(element.getElementsByTagName('*')).some((el) => HEADING_TAGS.has(nameOf(el)))
+  )
+}
+
+function isPreBlock(element: Element): boolean {
+  const tag = nameOf(element)
+  if (tag === 'pre') {
+    return true
+  }
+  const style = attr(element, 'style') ?? ''
+  if (
+    /white-space\s*:\s*pre(?:-wrap|-line)?\b/i.test(style) &&
+    !hasPreDescendant(element) &&
+    !hasMediaOrHeadingDescendant(element)
+  ) {
+    return true
+  }
+  return false
+}
+
+function isCodeContainerElement(element: Element): boolean {
+  const tag = nameOf(element)
+  if (!CODE_CONTAINER_TAGS.has(tag)) {
+    return false
+  }
+  const className = attr(element, 'class') ?? ''
+  if (!CODE_BLOCK_CLASS_RE.test(className)) {
+    return false
+  }
+  if (hasPreDescendant(element) || hasMediaOrHeadingDescendant(element)) {
+    return false
+  }
+  return true
+}
+
+function isCodeLineElement(element: Element): boolean {
+  const tag = nameOf(element)
+  if (tag !== 'p') {
+    return false
+  }
+  if (hasPreDescendant(element) || hasMediaOrHeadingDescendant(element)) {
+    return false
+  }
+  const className = attr(element, 'class') ?? ''
+  if (CODE_LINE_CLASS_RE.test(className)) {
+    return true
+  }
+  // 整段只有 <code>/<tt> 元素（不含段落说明文字）视为代码行
+  let hasCodeChild = false
+  for (let child = element.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType === TEXT_NODE) {
+      if ((child.nodeValue ?? '').replace(/[\s\u00a0\u200b-\u200d\ufeff]/g, '') !== '') {
+        return false
+      }
+      continue
+    }
+    if (child.nodeType === ELEMENT_NODE) {
+      const childTag = nameOf(child as Element)
+      if (INLINE_CODE_TAGS.has(childTag)) {
+        hasCodeChild = true
+      } else if (childTag !== 'br') {
+        return false
+      }
+    }
+  }
+  return hasCodeChild
+}
+
+/** 跳过 Pygments / Pandoc / Sphinx 生成的纯行号列 <pre> */
+function isLineNumberGutter(element: Element): boolean {
+  const selfClass = attr(element, 'class') ?? ''
+  if (LINE_NUMBER_CLASS_RE.test(selfClass)) {
+    return true
+  }
+  const td = nearestAncestor(element, 'td')
+  if (!td) {
+    return false
+  }
+  if (LINE_NUMBER_CLASS_RE.test(attr(td, 'class') ?? '')) {
+    return true
+  }
+  const tr = nearestAncestor(td, 'tr')
+  if (!tr || all(tr, 'pre').length < 2) {
+    return false
+  }
+  const lines = extractCodeText(element)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return lines.length >= 2 && lines.every((line) => /^\d+$/.test(line))
+}
+
+function extractCodeText(root: Element): string {
+  const parts: string[] = []
+  const appendNewline = () => {
+    const last = parts[parts.length - 1]
+    if (last !== undefined && !last.endsWith('\n')) {
+      parts.push('\n')
+    }
+  }
+  const hasLineWrapperChild = (el: Element | null): boolean => {
+    if (!el) {
+      return false
+    }
+    for (let child = el.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === ELEMENT_NODE && CODE_LINE_WRAPPER_TAGS.has(nameOf(child as Element))) {
+        return true
+      }
+    }
+    return false
+  }
+  const walk = (node: Node) => {
+    if (node.nodeType === TEXT_NODE) {
+      const value = node.nodeValue ?? ''
+      if (!value) {
+        return
+      }
+      // <div>/<p> 逐行包裹代码时，忽略标签之间的 HTML 排版空白，避免每行中间多出空行
+      if (/^[\r\n \t]+$/.test(value) && hasLineWrapperChild(node.parentElement)) {
+        return
+      }
+      parts.push(value)
+      return
+    }
+    if (node.nodeType !== ELEMENT_NODE) {
+      return
+    }
+    const element = node as Element
+    const tag = nameOf(element)
+    if (tag === 'br') {
+      parts.push('\n')
+      return
+    }
+    if (SKIP_TAGS.has(tag) || isNote(element)) {
+      return
+    }
+    // 跳过代码块里的行号 span（如 <span class="lineno">1</span>）
+    const className = attr(element, 'class') ?? ''
+    if (tag === 'span' && LINE_NUMBER_CLASS_RE.test(className)) {
+      return
+    }
+    const isLineWrapper = element !== root && CODE_LINE_WRAPPER_TAGS.has(tag)
+    if (isLineWrapper && parts.length > 0) {
+      appendNewline()
+    }
+    for (let child = element.firstChild; child; child = child.nextSibling) {
+      walk(child)
+    }
+    if (isLineWrapper) {
+      appendNewline()
+    }
+  }
+  walk(root)
+  return parts.join('')
+}
+
+function detectCodeLanguage(element: Element): string {
+  const candidates: Element[] = [element]
+  const innerCode = first(all(element, 'code'))
+  if (innerCode) {
+    candidates.push(innerCode)
+  }
+  if (element.parentElement) {
+    candidates.push(element.parentElement)
+  }
+  for (const el of candidates) {
+    const dataLang =
+      attr(el, 'data-code-language') ?? attr(el, 'data-language') ?? attr(el, 'data-lang')
+    if (dataLang) {
+      const cleaned = sanitizeCodeLanguage(dataLang)
+      if (cleaned) {
+        return cleaned
+      }
+    }
+    const className = attr(el, 'class') ?? ''
+    const patterns = [
+      /\blanguage-([a-z0-9_+#.-]+)\b/i,
+      /\blang-([a-z0-9_+#.-]+)\b/i,
+      /\bbrush:\s*([a-z0-9_+#.-]+)/i,
+      /\bsourceCode\s+([a-z0-9_+#.-]+)\b/i,
+      /\bhighlight-([a-z0-9_+#.-]+)\b/i,
+    ]
+    for (const pattern of patterns) {
+      const match = pattern.exec(className)
+      if (match?.[1]) {
+        const cleaned = sanitizeCodeLanguage(match[1])
+        if (cleaned && cleaned !== 'none' && cleaned !== 'plain' && cleaned !== 'text') {
+          return cleaned
+        }
+      }
+    }
+  }
+  return ''
+}
+
+function mergeCodeLines(lines: RawLine[]): RawLine[] {
+  const result: RawLine[] = []
+  let pending: string[] = []
+  let pendingLang = ''
+
+  const flush = () => {
+    if (pending.length === 0) {
+      return
+    }
+    const fenced = formatCodeFence(pending.join('\n'), pendingLang)
+    if (fenced) {
+      result.push({ text: fenced, heading: false, code: true })
+    }
+    pending = []
+    pendingLang = ''
+  }
+
+  for (const line of lines) {
+    if (line.codeLine) {
+      pending.push(line.text)
+      if (!pendingLang && line.codeLang) {
+        pendingLang = line.codeLang
+      }
+    } else {
+      flush()
+      result.push(line)
+    }
+  }
+  flush()
+  return result
+}
+
+function extract(root: Node, anchors: Map<Element, number>, onImage?: ImageResolver): RawLine[][] {
+  return new Segments(Math.max(anchors.size, 1), anchors, onImage).run(root)
 }
 
 /** 一个文件只算一章时，整个文件就是一段 */
-function extractWhole(root: Node): RawLine[] {
-  return extract(root, new Map())[0] ?? []
+function extractWhole(root: Node, onImage?: ImageResolver): RawLine[] {
+  return extract(root, new Map(), onImage)[0] ?? []
 }
 
 /**
@@ -1285,7 +1785,12 @@ function mergeShadowChapters(
 
 function buildChapter(raw: RawLine[], entry: TocEntry | null, stem: string): SplitChapter | null {
   const lines = raw
-    .map((line) => ({ text: cleanLine(line.text), heading: line.heading }))
+    .map((line) => ({
+      text: line.image || line.code ? line.text : cleanLine(line.text),
+      heading: line.image || line.code ? false : line.heading,
+      image: Boolean(line.image),
+      code: Boolean(line.code),
+    }))
     .filter((line) => line.text)
   if (lines.length === 0) {
     return entry ? makeChapter(cleanLabel(entryLabel(entry)), '') : null
@@ -1293,8 +1798,12 @@ function buildChapter(raw: RawLine[], entry: TocEntry | null, stem: string): Spl
 
   const label = cleanLabel(entry ? entryLabel(entry) : '')
   // 转换工具把正文第一句包进了标题元素：带句号的不是章名
-  const isHeading = (line: { text: string; heading: boolean }) =>
-    line.heading && line.text.length <= MAX_HEADING_CHARS && !/[。！？]/.test(line.text)
+  const isHeading = (line: { text: string; heading: boolean; image: boolean; code: boolean }) =>
+    !line.image &&
+    !line.code &&
+    line.heading &&
+    line.text.length <= MAX_HEADING_CHARS &&
+    !/[。！？]/.test(line.text)
   // 开头两行里的标题元素；目录名对应的那一个排在卷名后面时以它为准
   const headingIndex = lines.findIndex(
     (line, index) => index < HEADING_SCAN_LINES && isHeading(line),
@@ -1321,12 +1830,20 @@ function buildChapter(raw: RawLine[], entry: TocEntry | null, stem: string): Spl
       // 标题行前面的其它标题行是卷名、章名，一起去掉
       dropFrom = lines.slice(0, index).every((line) => line.heading) ? 0 : index
     }
-  } else if (weak && lines.length > 1 && looksLikeChapterTitle(lines[0]?.text ?? '')) {
+  } else if (
+    weak &&
+    lines.length > 1 &&
+    !lines[0]?.image &&
+    !lines[0]?.code &&
+    looksLikeChapterTitle(lines[0]?.text ?? '')
+  ) {
     // 目录名只是序号、正文第一行是「第一部分」这样的章名
     title = lines[0]?.text ?? ''
     dropFrom = 0
   } else if (
     label &&
+    !lines[0]?.image &&
+    !lines[0]?.code &&
     (lines[0]?.text.length ?? Infinity) <= 40 &&
     normalize(label).endsWith(normalize(lines[0]?.text ?? ''))
   ) {
@@ -1368,7 +1885,12 @@ const NUMBERED_CHAPTER =
  * 没有标题元素也没有目录名时，正文第一行像标题就用它：一眼是章节名的，
  * 或者只有几个字、不带任何标点的一短行（后面还有别的段落）
  */
-function leadingTitle(lines: { text: string; heading: boolean }[]): string {
+function leadingTitle(
+  lines: { text: string; heading: boolean; image?: boolean; code?: boolean }[],
+): string {
+  if (lines[0]?.image || lines[0]?.code) {
+    return ''
+  }
   const text = lines[0]?.text ?? ''
   if (!text || text.length > MAX_HEADING_CHARS) {
     return ''
@@ -1409,6 +1931,9 @@ function tidyLabel(label: string): string {
 /** 比对目录名用：去掉空白和标点，章名后面跟的注释序号（「后记[1]」的 1）也不算 */
 /** 正文开始前只有几行、第一行就是书名的页面是扉页 */
 function isTitlePage(lines: RawLine[], bookTitle: string): boolean {
+  if (lines.some((line) => line.image || line.code)) {
+    return false
+  }
   const firstLine = normalize(cleanLine(lines[0]?.text ?? ''))
   if (!bookTitle || !firstLine || lines.length > 6) {
     return false
@@ -1437,6 +1962,9 @@ function stripTocEcho(lines: RawLine[], labels: Set<string>): RawLine[] {
   let index = 0
   let matched = 0
   while (index < lines.length) {
+    if (lines[index]?.image || lines[index]?.code) {
+      break
+    }
     const text = tocLineLabel(cleanLine(lines[index]?.text ?? ''))
     if (labels.has(labelKey(text))) {
       matched++
@@ -1448,8 +1976,9 @@ function stripTocEcho(lines: RawLine[], labels: Set<string>): RawLine[] {
   return matched >= 3 ? lines.slice(index) : lines
 }
 
-function guessFrontMatterName(lines: { text: string }[]): string {
+function guessFrontMatterName(lines: { text: string; image?: boolean; code?: boolean }[]): string {
   const text = lines
+    .filter((line) => !line.image && !line.code)
     .slice(0, 3)
     .map((line) => line.text)
     .join('\n')
@@ -1465,10 +1994,21 @@ function splitOversized(chapter: SplitChapter, warnings: string[]): SplitChapter
   warnings.push(`「${chapter.title}」超过单章 30 万字上限，已按字数切成多章。`)
   const pieces: string[][] = [[]]
   let length = 0
+  let openFence: { char: '`' | '~'; length: number } | null = null
   for (const line of chapter.content.split('\n')) {
-    if (length >= FALLBACK_PIECE_CHARS) {
+    if (!openFence && length >= FALLBACK_PIECE_CHARS) {
       pieces.push([])
       length = 0
+    }
+    if (openFence) {
+      if (isCodeFenceClose(line, openFence.char, openFence.length)) {
+        openFence = null
+      }
+    } else {
+      const opened = parseCodeFenceOpen(line)
+      if (opened) {
+        openFence = { char: opened.char, length: opened.length }
+      }
     }
     pieces[pieces.length - 1]?.push(line)
     length += line.length + 1
@@ -1479,11 +2019,12 @@ function splitOversized(chapter: SplitChapter, warnings: string[]): SplitChapter
 }
 
 function makeChapter(title: string, content: string): SplitChapter {
+  const imageCount = countNovelImages(content)
   return {
     title: clip(cleanLabel(title), MAX_TITLE_CHARS),
     content,
     wordCount: countWords(content),
-    oversized: content.length > MAX_CHAPTER_CHARS,
+    oversized: content.length + imageCount * IMAGE_URL_GROWTH > MAX_CHAPTER_CHARS,
   }
 }
 
@@ -1581,7 +2122,7 @@ async function extractCover(
   zip: ZipReader,
   opf: Document,
   items: ManifestItem[],
-): Promise<{ cover: Blob | null; note: string | null }> {
+): Promise<{ cover: Blob | null; note: string | null; entryPath: string | null }> {
   const metadata = first(all(opf, 'metadata'))
   const byId = new Map(items.map((item) => [item.id, item]))
   const images = items.filter((item) => item.mediaType.startsWith('image/'))
@@ -1603,14 +2144,26 @@ async function extractCover(
       continue
     }
     if (!COVER_TYPES.has(found.type)) {
-      return { cover: null, note: `EPUB 的封面是 ${found.type || '未知'} 格式，没有带入。` }
+      return {
+        cover: null,
+        note: `EPUB 的封面是 ${found.type || '未知'} 格式，没有带入。`,
+        entryPath: found.entryPath,
+      }
     }
     if (found.bytes.byteLength > COVER_MAX_BYTES) {
-      return { cover: null, note: 'EPUB 的封面超过 2MB，没有带入。' }
+      return {
+        cover: null,
+        note: 'EPUB 的封面超过 2MB，没有带入。',
+        entryPath: found.entryPath,
+      }
     }
-    return { cover: new Blob([found.bytes], { type: found.type }), note: null }
+    return {
+      cover: new Blob([found.bytes], { type: found.type }),
+      note: null,
+      entryPath: found.entryPath,
+    }
   }
-  return { cover: null, note: null }
+  return { cover: null, note: null, entryPath: null }
 }
 
 /** 候选可能是封面图本身，也可能是一个只放了封面图的 XHTML 页面 */
@@ -1618,7 +2171,7 @@ async function readCoverImage(
   zip: ZipReader,
   items: ManifestItem[],
   item: ManifestItem,
-): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string; entryPath: string } | null> {
   const name = zip.find(item.path)
   if (!name) {
     return null
@@ -1626,8 +2179,8 @@ async function readCoverImage(
   let target = item
   if (!item.mediaType.startsWith('image/')) {
     const doc = await loadDoc(zip, name)
-    const inner = Array.from(doc.querySelectorAll('img[src], image[href], image[xlink\\:href]'))
-    const href = inner.map((element) => attr(element, 'src') ?? attr(element, 'href')).find(Boolean)
+    const inner = [...all(doc, 'img'), ...all(doc, 'image')]
+    const href = inner.map((element) => readImageHref(element)).find(Boolean)
     if (!href) {
       return null
     }
@@ -1637,7 +2190,7 @@ async function readCoverImage(
       ({ id: '', path, mediaType: '', properties: [], markedCover: false } satisfies ManifestItem)
   }
 
-  const imageName = zip.find(target.path)
+  const imageName = zip.locate(target.path)
   if (!imageName) {
     return null
   }
@@ -1646,7 +2199,59 @@ async function readCoverImage(
   if (bytes.byteLength < COVER_MIN_BYTES) {
     return null
   }
-  return { bytes, type: target.mediaType || typeFromExtension(target.path) }
+  return { bytes, type: target.mediaType || typeFromExtension(target.path), entryPath: imageName }
+}
+
+const GENERIC_IMAGE_ALT =
+  /^(?:image|img|pic|picture|photo|figure|fig|cover|illustration|插图|图片|封面)?[\s_-]*\d*(?:\.(?:jpe?g|png|gif|webp|avif|svg|bmp))?$/i
+
+function readImageHref(element: Element): string | null {
+  return (
+    (
+      attr(element, 'src') ??
+      element.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ??
+      attr(element, 'xlink:href') ??
+      attr(element, 'href')
+    )?.trim() || null
+  )
+}
+
+function cleanImageAlt(raw: string | null | undefined): string {
+  const cleaned = sanitizeImageAlt(raw)
+  if (!cleaned || GENERIC_IMAGE_ALT.test(cleaned)) {
+    return ''
+  }
+  return cleaned
+}
+
+function decodeDataImage(uri: string): Uint8Array<ArrayBuffer> | null {
+  const match = /^data:image\/[a-z0-9.+-]+;base64,([a-z0-9+/=\s]+)$/i.exec(uri)
+  if (!match?.[1]) {
+    return null
+  }
+  try {
+    const binary = atob(match[1].replace(/\s+/g, ''))
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return bytes
+  } catch {
+    return null
+  }
+}
+
+function stripDroppedPlaceholders(content: string, droppedIds: Set<string>): string {
+  const lines: string[] = []
+  for (const rawLine of content.split('\n')) {
+    const trimmed = rawLine.trim()
+    const match = /^!\[[^\]\r\n]*\]\(epub-img:([a-z0-9-]+)\)$/.exec(trimmed)
+    if (match?.[1] && droppedIds.has(match[1])) {
+      continue
+    }
+    lines.push(rawLine)
+  }
+  return lines.join('\n').trim()
 }
 
 function typeFromExtension(path: string): string {

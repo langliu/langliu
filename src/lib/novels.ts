@@ -2,6 +2,12 @@ import { notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import {
+  NOVEL_IMAGE_MAX_BYTES,
+  novelImageExtension,
+  novelImageMimeForExt,
+  novelImageObjectKey,
+} from './novel-image'
 import { novelStatuses } from './novel-utils'
 import { authMiddleware } from './session'
 
@@ -253,4 +259,40 @@ export const uploadCover = createServerFn({ method: 'POST' })
     const key = `${crypto.randomUUID()}.${COVER_TYPES[file.type]}`
     await bucket.put(key, file, { httpMetadata: { contentType: file.type } })
     return { url: `/covers/${key}` }
+  })
+
+export const uploadNovelImage = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator((data: unknown) => {
+    if (!(data instanceof FormData)) {
+      throw new Error('提交格式不正确')
+    }
+    const file = data.get('file')
+    if (!(file instanceof File)) {
+      throw new Error('缺少图片文件')
+    }
+    if (file.size === 0) {
+      throw new Error('图片文件为空')
+    }
+    if (file.size > NOVEL_IMAGE_MAX_BYTES) {
+      throw new Error('单张插图最大 10MB')
+    }
+    return file
+  })
+  .handler(async ({ data: file }) => {
+    const ext = await novelImageExtension(file)
+    if (!ext) {
+      throw new Error('插图只支持 PNG、JPG、WebP、GIF 或 AVIF')
+    }
+    const { getCoverBucket } = await import('./covers')
+    const bucket = getCoverBucket()
+    if (!bucket) {
+      throw new Error('对象存储未配置')
+    }
+    const key = `${crypto.randomUUID()}.${ext}`
+    const contentType = novelImageMimeForExt(ext)
+    await bucket.put(novelImageObjectKey(key), file, {
+      httpMetadata: { contentType },
+    })
+    return { url: `/novel-images/${key}` }
   })

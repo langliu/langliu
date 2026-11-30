@@ -36,6 +36,7 @@ import {
 } from '~/components/ui/sheet'
 import { Switch } from '~/components/ui/switch'
 import { toast } from '~/components/ui/toast'
+import { splitNovelBlocks } from '~/lib/novel-code'
 import {
   type ChapterContent,
   type ChapterSummary,
@@ -44,6 +45,8 @@ import {
   readingOrder,
 } from '~/lib/novel-utils'
 import { cn } from '~/lib/utils'
+
+import { ReaderCodeBlock } from './reader-code-block'
 
 const FONT_KEY = 'novel:font-size'
 const PREFS_KEY = 'novel:reader-prefs'
@@ -182,18 +185,6 @@ const WIDTH_MAP: Record<WidthOption, { label: string; className: string }> = {
   wide: { label: '宽版', className: 'max-w-4xl' },
 }
 
-/** 将章节纯文本清洗为干净的段落数组，统一去除杂乱的段首空格与多余空行。 */
-function splitParagraphs(raw: string): string[] {
-  if (!raw.trim()) {
-    return []
-  }
-  return raw
-    .replace(/\r\n?/g, '\n')
-    .split(/\n+/)
-    .map((line) => line.replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''))
-    .filter((line) => line.length > 0)
-}
-
 function scrollStorageKey(novelId: string) {
   return `novel:scroll:${novelId}`
 }
@@ -232,6 +223,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
   const [showBackTop, setShowBackTop] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null)
 
   const activeTocItemRef = useRef<HTMLAnchorElement>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -248,9 +240,10 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     () => (chapter.nextId ? (orderedChapters.find((c) => c.id === chapter.nextId) ?? null) : null),
     [orderedChapters, chapter.nextId],
   )
-  const paragraphs = useMemo(
-    () => splitParagraphs(chapter.chapter.content),
-    [chapter.chapter.content],
+  const blocks = useMemo(() => splitNovelBlocks(chapter.chapter.content), [chapter.chapter.content])
+  const imageCount = useMemo(
+    () => blocks.reduce((total, block) => total + (block.kind === 'image' ? 1 : 0), 0),
+    [blocks],
   )
 
   const currentChapterBookmark = useMemo(
@@ -462,7 +455,8 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       return
     }
 
-    const excerpt = (paragraphs[0] ?? chapter.chapter.title).slice(0, 48)
+    const firstText = blocks.find((block) => block.kind === 'text')?.text
+    const excerpt = (firstText ?? chapter.chapter.title).slice(0, 48)
     const entry: ReaderBookmark = {
       id: `${chapter.chapter.id}:${Date.now()}`,
       chapterId: chapter.chapter.id,
@@ -486,7 +480,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     chapter.chapter.title,
     chapter.index,
     detail.id,
-    paragraphs,
+    blocks,
     scrollProgress,
   ])
 
@@ -522,6 +516,11 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   // 键盘快捷键：←/→ 翻章，J/K 平滑翻屏，M 目录，B 书签，[ / ] 字号，F 全屏
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && zoomImage) {
+        event.preventDefault()
+        setZoomImage(null)
+        return
+      }
       if (
         event.target instanceof HTMLElement &&
         event.target.closest('input, textarea, select, [contenteditable]')
@@ -592,6 +591,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     changeFont,
     toggleBookmark,
     toggleFullscreen,
+    zoomImage,
   ])
 
   function resetReaderSettings() {
@@ -611,7 +611,10 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       if (window.getSelection()?.toString()) {
         return
       }
-      if (event.target instanceof HTMLElement && event.target.closest('a, button, input, kbd')) {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('a, button, input, kbd, img, figure')
+      ) {
         return
       }
       setChromeVisible((visible) => !visible)
@@ -802,9 +805,19 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
               <span className='rounded-full border border-current/15 px-2 py-0.5 font-medium'>
                 第 {chapter.index} / {detail.chapterCount} 章
               </span>
-              <span>{formatWords(chapter.chapter.wordCount)} 字</span>
-              <span>·</span>
-              <span>预计 {readMinutes} 分钟</span>
+              {chapter.chapter.wordCount > 0 ? (
+                <>
+                  <span>{formatWords(chapter.chapter.wordCount)} 字</span>
+                  <span>·</span>
+                  <span>预计 {readMinutes} 分钟</span>
+                </>
+              ) : null}
+              {imageCount > 0 ? (
+                <>
+                  {chapter.chapter.wordCount > 0 ? <span>·</span> : null}
+                  <span>{imageCount} 张插图</span>
+                </>
+              ) : null}
             </div>
             <h1
               className={cn(
@@ -829,15 +842,51 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
               lineHeight: LINE_HEIGHT_MAP[prefs.lineHeight].value,
             }}
           >
-            {paragraphs.length > 0 ? (
-              paragraphs.map((paragraph, idx) => (
-                <p
-                  key={`${chapter.chapter.id}-${idx}`}
-                  className={cn(prefs.firstLineIndent && 'indent-[2em]')}
-                >
-                  {paragraph}
-                </p>
-              ))
+            {blocks.length > 0 ? (
+              blocks.map((block, idx) =>
+                block.kind === 'image' ? (
+                  <figure
+                    key={`${chapter.chapter.id}-${idx}`}
+                    className='my-6 flex flex-col items-center gap-2'
+                  >
+                    <button
+                      type='button'
+                      aria-label={block.alt ? `查看大图：${block.alt}` : '查看插图大图'}
+                      onClick={() => setZoomImage({ src: block.src, alt: block.alt })}
+                      className='group relative block max-w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none'
+                    >
+                      <img
+                        src={block.src}
+                        alt={block.alt || '插图'}
+                        loading='lazy'
+                        decoding='async'
+                        className='max-h-[78vh] w-auto max-w-full rounded-xl border border-current/10 object-contain shadow-sm transition-transform duration-200 group-hover:scale-[1.01]'
+                      />
+                    </button>
+                    {block.alt ? (
+                      <figcaption
+                        className={cn('text-center text-xs leading-relaxed', themeStyle.muted)}
+                      >
+                        {block.alt}
+                      </figcaption>
+                    ) : null}
+                  </figure>
+                ) : block.kind === 'code' ? (
+                  <ReaderCodeBlock
+                    key={`${chapter.chapter.id}-${idx}`}
+                    code={block.code}
+                    language={block.language}
+                    dark={themeStyle.isDark}
+                  />
+                ) : (
+                  <p
+                    key={`${chapter.chapter.id}-${idx}`}
+                    className={cn(prefs.firstLineIndent && 'indent-[2em]')}
+                  >
+                    {block.text}
+                  </p>
+                ),
+              )
             ) : (
               <p className={cn('py-12 text-center text-sm', themeStyle.muted)}>
                 这一章还没有内容。
@@ -1495,6 +1544,45 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
           )}
         </SheetContent>
       </Sheet>
+
+      {/* 插图全屏放大预览 */}
+      {zoomImage ? (
+        <dialog
+          open
+          aria-modal='true'
+          aria-label={zoomImage.alt || '插图预览'}
+          className='fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/88 p-4 backdrop-blur-sm sm:p-8'
+        >
+          <button
+            type='button'
+            aria-label='关闭插图预览'
+            onClick={() => setZoomImage(null)}
+            className='fixed inset-0 cursor-zoom-out'
+          />
+          <figure className='relative z-10 flex max-h-full max-w-full flex-col items-center gap-3'>
+            <img
+              src={zoomImage.src}
+              alt={zoomImage.alt || '插图'}
+              className='max-h-[86vh] max-w-[92vw] rounded-xl object-contain shadow-2xl'
+            />
+            {zoomImage.alt ? (
+              <figcaption className='max-w-xl text-center text-xs text-white/80'>
+                {zoomImage.alt}
+              </figcaption>
+            ) : null}
+          </figure>
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon-sm'
+            aria-label='关闭预览'
+            onClick={() => setZoomImage(null)}
+            className='fixed top-4 right-4 z-20 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white'
+          >
+            <X />
+          </Button>
+        </dialog>
+      ) : null}
     </div>
   )
 }

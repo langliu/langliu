@@ -1,0 +1,32 @@
+.block {
+  --code-keyword: #8b2374;
+  --code-string: #16634c;
+  --code-property: #234d92;
+  --code-comment: #58616b;
+}
+
+.dark {
+  --code-keyword: #f1a0d9;
+  --code-string: #99d8b2;
+  --code-property: #a6c9fb;
+  --code-comment: #a7afb9;
+}
+
+.block :global(.sh__keyword) {
+  color: var(--code-keyword);
+}
+
+.block :global(.sh__string),
+.block :global(.sh__jsxliterals) {
+  color: var(--code-string);
+}
+
+.block :global(.sh__class),
+.block :global(.sh__entity),
+.block :global(.sh__property) {
+  color: var(--code-property);
+}
+
+.block :global(.sh__comment) {
+  color: var(--code-comment);
+}
