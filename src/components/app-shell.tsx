@@ -12,6 +12,7 @@ import {
   LogOut,
   MapIcon,
   PanelsTopLeft,
+  Rss,
 } from 'lucide-react'
 import { type ComponentProps, type CSSProperties, type ReactNode, useEffect, useState } from 'react'
 
@@ -40,7 +41,7 @@ import type { NavCategory } from '~/lib/nav'
 import type { NovelStatus, NovelSummary } from '~/lib/novel-utils'
 import { cn } from '~/lib/utils'
 
-type AppKey = 'nav' | 'novels' | 'plan' | 'video'
+type AppKey = 'nav' | 'novels' | 'plan' | 'rss' | 'video'
 
 type PlanProjectLink = { id: string; name: string; taskCount?: number }
 
@@ -54,6 +55,7 @@ const APP_ITEMS = [
     icon: PanelsTopLeft,
     authOnly: true,
   },
+  { key: 'rss' as const, label: 'RSS 订阅', shortLabel: 'RSS', icon: Rss, authOnly: true },
   {
     key: 'video' as const,
     label: '影视导航',
@@ -94,6 +96,7 @@ export function AppShell({
   board = [],
   novels = [],
   projects = [],
+  rss,
   children,
 }: {
   /** 未登录访问公开页（如 /video）时为 null */
@@ -101,12 +104,13 @@ export function AppShell({
   board?: NavCategory[]
   novels?: NovelSummary[]
   projects?: PlanProjectLink[]
+  rss?: { feeds: number; articles: number }
   children: ReactNode
 }) {
   return (
     <TooltipProvider delay={150}>
       <SidebarProvider style={DUAL_SIDEBAR_STYLE}>
-        <AppSidebar email={email} board={board} novels={novels} projects={projects} />
+        <AppSidebar email={email} board={board} novels={novels} projects={projects} rss={rss} />
         <SidebarInset className='app-canvas-glow relative overflow-x-clip border border-border/50 md:shadow-2xl'>
           {children}
         </SidebarInset>
@@ -167,11 +171,13 @@ function AppSidebar({
   board,
   novels,
   projects,
+  rss,
 }: {
   email: string | null
   board: NavCategory[]
   novels: NovelSummary[]
   projects: PlanProjectLink[]
+  rss?: { feeds: number; articles: number }
 }) {
   const router = useRouter()
   const { isMobile, setOpen, setOpenMobile } = useSidebar()
@@ -185,13 +191,16 @@ function AppSidebar({
 
   const onVideo = pathname === '/video'
   const onPlan = pathname === '/plan'
+  const onRss = pathname.startsWith('/rss')
   const routeApp: AppKey = pathname.startsWith('/novels')
     ? 'novels'
     : onVideo
       ? 'video'
       : onPlan
         ? 'plan'
-        : 'nav'
+        : onRss
+          ? 'rss'
+          : 'nav'
   const [selectedApp, setSelectedApp] = useState<AppKey>(routeApp)
   const [liveHash, setLiveHash] = useState(() => hash.replace(/^#/, ''))
 
@@ -252,7 +261,11 @@ function AppSidebar({
               ? `${projects.length} 个项目 · ${totalPlanTasks} 项任务`
               : `${projects.length} 个项目`
             : '个人工作台'
-          : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
+          : selectedApp === 'rss'
+            ? rss
+              ? `${rss.feeds} 个订阅源 · ${rss.articles} 篇文章`
+              : '聚合外站更新'
+            : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
 
   // 影视导航单独加载可选统计脚本，跨过 /video 边界时走整页跳转。
   const renderPlanLink = (project?: string) =>
@@ -601,6 +614,26 @@ function AppSidebar({
                     </SidebarGroup>
                   ) : null}
                 </>
+              ) : null}
+
+              {selectedApp === 'rss' ? (
+                <SidebarGroup className='p-0'>
+                  <SidebarGroupContent>
+                    <SidebarMenu className='gap-0.5'>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          render={<FullPageLink href='/rss' onClick={closeMobile} />}
+                          isActive={onRss}
+                          className={navButtonClass}
+                        >
+                          <Rss />
+                          <span className='truncate'>全部文章</span>
+                          {rss ? <CountPill count={rss.articles} active={onRss} /> : null}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
               ) : null}
 
               {selectedApp === 'video' ? (

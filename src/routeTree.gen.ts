@@ -16,6 +16,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as VideoRouteImport } from './routes/video'
 import { Route as AuthAppRouteImport } from './routes/_auth/_app'
 import { Route as AuthPlanRouteImport } from './routes/_auth/plan'
+import { Route as AuthRssRouteImport } from './routes/_auth/rss'
 import { Route as CoversKeyRouteImport } from './routes/covers.$key'
 import { Route as NovelImagesKeyRouteImport } from './routes/novel-images.$key'
 import { Route as PlanImagesKeyRouteImport } from './routes/plan-images.$key'
@@ -62,6 +63,11 @@ const AuthAppRoute = AuthAppRouteImport.update({
 const AuthPlanRoute = AuthPlanRouteImport.update({
   id: '/plan',
   path: '/plan',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthRssRoute = AuthRssRouteImport.update({
+  id: '/rss',
+  path: '/rss',
   getParentRoute: () => AuthRoute,
 } as any)
 const CoversKeyRoute = CoversKeyRouteImport.update({
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/video': typeof VideoRoute
   '/plan': typeof AuthPlanRoute
+  '/rss': typeof AuthRssRoute
   '/covers/$key': typeof CoversKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/video': typeof VideoRoute
   '/plan': typeof AuthPlanRoute
+  '/rss': typeof AuthRssRoute
   '/covers/$key': typeof CoversKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   '/video': typeof VideoRoute
   '/_auth/_app': typeof AuthAppRouteWithChildren
   '/_auth/plan': typeof AuthPlanRoute
+  '/_auth/rss': typeof AuthRssRoute
   '/covers/$key': typeof CoversKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/video'
     | '/plan'
+    | '/rss'
     | '/covers/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -232,6 +242,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/video'
     | '/plan'
+    | '/rss'
     | '/covers/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -251,6 +262,7 @@ export interface FileRouteTypes {
     | '/video'
     | '/_auth/_app'
     | '/_auth/plan'
+    | '/_auth/rss'
     | '/covers/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -328,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/plan'
       fullPath: '/plan'
       preLoaderRoute: typeof AuthPlanRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/rss': {
+      id: '/_auth/rss'
+      path: '/rss'
+      fullPath: '/rss'
+      preLoaderRoute: typeof AuthRssRouteImport
       parentRoute: typeof AuthRoute
     }
     '/covers/$key': {
@@ -491,12 +510,14 @@ const AuthReadNovelIdRouteWithChildren = AuthReadNovelIdRoute._addFileChildren(
 interface AuthRouteChildren {
   AuthAppRoute: typeof AuthAppRouteWithChildren
   AuthPlanRoute: typeof AuthPlanRoute
+  AuthRssRoute: typeof AuthRssRoute
   AuthReadNovelIdRoute: typeof AuthReadNovelIdRouteWithChildren
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthAppRoute: AuthAppRouteWithChildren,
   AuthPlanRoute: AuthPlanRoute,
+  AuthRssRoute: AuthRssRoute,
   AuthReadNovelIdRoute: AuthReadNovelIdRouteWithChildren,
 }
 

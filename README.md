@@ -8,6 +8,7 @@
 | `/novels`      | 小说后台：需登录。管理小说、分卷和章节；支持导入 TXT / EPUB（TXT 自动识别「第X章」目录和分卷，GB18030/UTF-8/UTF-16 自动解码；EPUB 读出书名、作者、简介、封面和目录；导入前可预览勾选）；封面可上传到 R2 或填图片地址 |
 | `/read`        | 阅读页：需登录。目录、上下章、字号、记住阅读进度                                                                                                                                                                     |
 | `/plan`        | 项目管理：需登录；个人项目、分组任务列表和看板，支持优先级与截止日期                                                                                                                                                 |
+| `/rss`         | RSS 阅读器：需登录。订阅 RSS / Atom 源，站内聚合标题和摘要，支持站内阅读全文（源未提供全文时跳原文）                                                                                                                 |
 | `/video`       | 影视导航：公开的静态资源目录                                                                                                                                                                                         |
 | `/mcp`         | 导航数据的 MCP 服务，Bearer Token 鉴权                                                                                                                                                                               |
 | `/covers/$key` | 上传封面图片的读取出口（R2）                                                                                                                                                                                         |
@@ -23,9 +24,9 @@ src/
   routes/        路由（_auth.tsx 是登录守卫布局；icon.ts 代取影视导航的站点图标）
   components/
     ui/          shadcn/ui 组件
-    nav/ plan/ novels/   各页面的业务组件
+    nav/ plan/ novels/ rss/   各页面的业务组件
     app-shell.tsx        登录后共用的侧栏外壳
-  lib/           鉴权、数据库、导航读写、小说读写、TXT 切分、R2 封面、MCP、统计
+  lib/           鉴权、数据库、导航读写、小说读写、RSS 解析、TXT 切分、R2 封面、MCP、统计
   data/plan.ts   影视导航的数据
 db/migrations/   D1 迁移（Void 约定目录）
 ```
