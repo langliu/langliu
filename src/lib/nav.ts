@@ -1,8 +1,8 @@
+import { category, navLink, subcategory } from '@schema'
 import { createServerFn } from '@tanstack/react-start'
 import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 
-import { category, navLink, subcategory } from './schema'
 import { authMiddleware } from './session'
 
 export type NavLinkItem = {

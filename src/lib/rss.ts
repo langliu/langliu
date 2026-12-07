@@ -1,3 +1,4 @@
+import { rssArticle, rssFeed } from '@schema'
 import { createServerFn } from '@tanstack/react-start'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
@@ -5,7 +6,6 @@ import { z } from 'zod'
 
 import { decodeFeedXml, parseFeed, type ParsedArticle, type ParsedFeed } from './rss-parse'
 import { sanitizeArticleContent } from './rss-sanitize'
-import { rssArticle, rssFeed } from './schema'
 import { authMiddleware } from './session'
 
 const FEED_FETCH_TIMEOUT_MS = 15_000

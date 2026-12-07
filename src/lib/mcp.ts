@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { category, navLink, subcategory } from '@schema'
 import { and, asc, eq, like, or, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -6,7 +7,6 @@ import { getDb } from './db'
 import { registerNovelMcpTools } from './mcp-novels'
 import { registerPlanMcpTools } from './mcp-plan'
 import { jsonContent } from './mcp-response'
-import { category, navLink, subcategory } from './schema'
 
 function likePattern(query: string) {
   // Strip LIKE wildcards from user input; SQLite LIKE is already case-insensitive for ASCII.

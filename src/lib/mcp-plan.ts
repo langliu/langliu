@@ -1,11 +1,4 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { and, asc, desc, eq, getTableColumns, inArray, or, sql } from 'drizzle-orm'
-import { z } from 'zod'
-
-import { getDb } from './db'
-import { errorContent, jsonContent } from './mcp-response'
-import { readTaskDescription, taskDescriptionLimit, writeTaskDescription } from './plan-description'
-import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from './plan-model'
 import {
   planProject,
   planTask,
@@ -13,7 +6,14 @@ import {
   planTaskRelation,
   planTaskSequence,
   user,
-} from './schema'
+} from '@schema'
+import { and, asc, desc, eq, getTableColumns, inArray, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
+
+import { getDb } from './db'
+import { errorContent, jsonContent } from './mcp-response'
+import { readTaskDescription, taskDescriptionLimit, writeTaskDescription } from './plan-description'
+import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from './plan-model'
 
 type PlanDb = ReturnType<typeof getDb>
 

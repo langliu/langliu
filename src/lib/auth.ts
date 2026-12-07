@@ -1,10 +1,10 @@
+import * as schema from '@schema'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { env } from 'void/env'
 
 import { getDb } from './db'
-import * as schema from './schema'
 
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1):\d+$/
 

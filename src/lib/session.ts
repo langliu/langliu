@@ -1,7 +1,6 @@
+import { user } from '@schema'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { count } from 'drizzle-orm'
-
-import { user } from './schema'
 
 export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
   const { getRequestHeaders } = await import('@tanstack/react-start/server')

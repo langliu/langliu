@@ -1,3 +1,4 @@
+import { novel, novelChapter, novelReadingProgress, novelVolume } from '@schema'
 import { and, asc, count, desc, eq, isNull, max, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 
@@ -13,7 +14,6 @@ import type {
   ReadingProgress,
 } from './novel-utils'
 import { countWords, readingOrder } from './novel-utils'
-import { novel, novelChapter, novelReadingProgress, novelVolume } from './schema'
 
 type NovelInput = {
   name: string
