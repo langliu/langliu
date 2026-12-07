@@ -13,7 +13,7 @@ export type NavLinkItem = {
   description: string | null
 }
 
-export type NavSubcategory = {
+type NavSubcategory = {
   id: string
   name: string
   links: NavLinkItem[]

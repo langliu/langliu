@@ -39,7 +39,7 @@ import { planNavItems } from '~/data/plan-nav'
 import { authClient } from '~/lib/auth-client'
 import type { NavCategory } from '~/lib/nav'
 import type { NovelStatus, NovelSummary } from '~/lib/novel-utils'
-import { cn } from '~/lib/utils'
+import { cn, countCategoryLinks } from '~/lib/utils'
 
 type AppKey = 'nav' | 'novels' | 'plan' | 'rss' | 'video'
 
@@ -82,10 +82,6 @@ const planSectionCounts = new Map<string, number>(
   plan.map((section) => [section.id, section.data.length]),
 )
 const totalPlanResources = plan.reduce((total, section) => total + section.data.length, 0)
-
-function countLinks(cat: NavCategory) {
-  return cat.subcategories.reduce((total, sub) => total + sub.links.length, 0)
-}
 
 /** 用于 Base UI `render` 属性的原生整页链接，children 由外层 SidebarMenuButton 注入。 */
 function FullPageLink({ children, ...props }: ComponentProps<'a'>) {
@@ -248,7 +244,7 @@ function AppSidebar({
   const activeProject = projects.some(({ id }) => id === rawProject) ? rawProject : null
   const activeFeed = rss?.feeds.some(({ id }) => id === rawFeed) ? rawFeed : null
   const activeCat = rawCat && board.some((cat) => cat.id === rawCat) ? rawCat : null
-  const totalLinks = board.reduce((total, cat) => total + countLinks(cat), 0)
+  const totalLinks = board.reduce((total, cat) => total + countCategoryLinks(cat), 0)
   const hasProjectCounts = projects.some((project) => project.taskCount !== undefined)
   const totalPlanTasks = projects.reduce((total, project) => total + (project.taskCount ?? 0), 0)
   const userName = email ? email.split('@')[0] || email : null
@@ -524,7 +520,7 @@ function AppSidebar({
                                 >
                                   <Folder />
                                   <span className='truncate'>{cat.name}</span>
-                                  <CountPill count={countLinks(cat)} active={isActive} />
+                                  <CountPill count={countCategoryLinks(cat)} active={isActive} />
                                 </SidebarMenuButton>
                               </SidebarMenuItem>
                             )

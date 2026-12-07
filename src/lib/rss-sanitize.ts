@@ -1,40 +1,14 @@
 import sanitizeHtml from 'sanitize-html'
 
+import { parsePixelSize, resolveHttpUrl, TRACKING_IMG_URL_RE } from './rss-content'
+
 const CONTENT_SOURCE_LIMIT = 200_000
 
 const HIDDEN_STYLE_RE =
   /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|opacity\s*:\s*0(?:\.0+)?(?=\s*(?:;|!important|$))|max-height\s*:\s*0(?:px|em|rem|%)?(?=\s*(?:;|!important|$))|font-size\s*:\s*0(?:px|em|rem|%)?(?=\s*(?:;|!important|$)))/i
 
-const TRACKING_IMG_URL_RE =
-  /(?:^|[/.?_-])(?:1x1|spacer|clear|blank|pixel|beacon)(?:\.[a-z0-9]+)?(?:[?#]|$)|feeds\.feedburner\.com\/~r\/|open\.substack\.com|\/track\/open|mailchi\.mp\/track|list-manage\.com\/track|pixel\.wp\.com|fls-na\.amazon/i
-
 const PLACEHOLDER_DATA_IMG_RE = /^data:image\/(?:svg\+xml|gif);/i
 const LANG_CLASS_RE = /\b(?:language|lang)-([a-z0-9_+#.-]+)\b/i
-
-function resolveHttpUrl(raw: string | undefined, baseUrl?: string): string | null {
-  const value = raw?.trim()
-  if (!value) return null
-  if (value.startsWith('#') || /^mailto:/i.test(value)) {
-    return value
-  }
-  try {
-    const resolved = baseUrl ? new URL(value, baseUrl) : new URL(value)
-    if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
-      return resolved.href
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-function parsePixelSize(value: string | undefined): number | null {
-  if (!value) return null
-  const trimmed = value.trim().replace(/px$/i, '')
-  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return null
-  const num = Number(trimmed)
-  return Number.isFinite(num) ? num : null
-}
 
 function isHiddenByAttribs(attribs: Record<string, string>): boolean {
   if ('hidden' in attribs) return true

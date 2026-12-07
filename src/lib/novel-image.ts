@@ -42,24 +42,29 @@ export function novelImageObjectKey(key: string): string {
   return `novel-images/${key}`
 }
 
-export function isNovelImageUrl(src: string): boolean {
+export function isValidCoverKey(key: string): boolean {
+  return COVER_KEY_RE.test(key)
+}
+
+export function isValidCoverUrl(value: string): boolean {
+  if (value.startsWith('/covers/') && isValidCoverKey(value.slice('/covers/'.length))) {
+    return true
+  }
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function isNovelImageUrl(src: string): boolean {
   const prefix = '/novel-images/'
   return src.startsWith(prefix) && Boolean(novelImageContentType(src.slice(prefix.length)))
 }
 
 function isAllowedRenderImageSrc(src: string): boolean {
-  if (isNovelImageUrl(src)) {
-    return true
-  }
-  if (src.startsWith('/covers/') && COVER_KEY_RE.test(src.slice('/covers/'.length))) {
-    return true
-  }
-  try {
-    const parsed = new URL(src)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
+  return isNovelImageUrl(src) || isValidCoverUrl(src)
 }
 
 export function novelImageExtensionFromBytes(bytes: Uint8Array): NovelImageExt | null {
@@ -123,7 +128,7 @@ export function parseNovelImageLine(line: string): { alt: string; src: string } 
   return { alt, src }
 }
 
-export function isEpubPlaceholderLine(line: string): boolean {
+function isEpubPlaceholderLine(line: string): boolean {
   const match = IMAGE_LINE_RE.exec(line.trim())
   return Boolean(match && match[2]?.startsWith(EPUB_IMAGE_SCHEME))
 }

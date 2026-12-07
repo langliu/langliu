@@ -3,6 +3,7 @@ import { and, asc, desc, eq, getTableColumns, inArray, or, sql } from 'drizzle-o
 import { z } from 'zod'
 
 import { getDb } from './db'
+import { errorContent, jsonContent } from './mcp-response'
 import { readTaskDescription, taskDescriptionLimit, writeTaskDescription } from './plan-description'
 import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from './plan-model'
 import {
@@ -32,17 +33,6 @@ const priorityLabels: Record<TaskPriority, string> = {
 }
 
 const TASK_NUMBER_RE = /^(?:task-|#)?(\d+)$/i
-
-function jsonContent(data: unknown) {
-  return { content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] }
-}
-
-function errorContent(message: string) {
-  return {
-    isError: true as const,
-    content: [{ type: 'text' as const, text: message }],
-  }
-}
 
 function formatTaskNumber(num: number) {
   return `TASK-${num}`

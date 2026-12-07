@@ -1,28 +1,9 @@
 import './rss-article.css'
 import { X } from 'lucide-react'
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
-import { parse } from 'sugar-high/core'
-import * as css from 'sugar-high/lang/css'
-import * as html from 'sugar-high/lang/html'
-import * as javascript from 'sugar-high/lang/javascript'
-import * as json from 'sugar-high/lang/json'
-import * as python from 'sugar-high/lang/python'
-import * as shell from 'sugar-high/lang/shell'
-import * as sql from 'sugar-high/lang/sql'
-import * as typescript from 'sugar-high/lang/typescript'
 
-import { normalizeRssHtml } from '~/lib/rss-content'
-
-const CODE_GRAMMARS = new Map<string, object>([
-  ...['js', 'javascript', 'jsx', 'mjs', 'cjs'].map((name) => [name, javascript] as const),
-  ...['ts', 'typescript', 'tsx', 'mts', 'cts'].map((name) => [name, typescript] as const),
-  ...['py', 'python', 'python3'].map((name) => [name, python] as const),
-  ...['sh', 'shell', 'bash', 'zsh'].map((name) => [name, shell] as const),
-  ...['json', 'jsonc'].map((name) => [name, json] as const),
-  ...['html', 'htm'].map((name) => [name, html] as const),
-  ['css', css] as const,
-  ['sql', sql] as const,
-])
+import { parseHighlightedCode } from '~/lib/code-highlight'
+import { prepareRssArticle } from '~/lib/rss-content'
 
 const LANG_CLASS_RE = /\b(?:language|lang)-([a-z0-9+#._-]+)\b/i
 
@@ -38,40 +19,30 @@ function extractCodeLanguage(pre: HTMLElement, codeEl: HTMLElement | null): stri
 }
 
 function highlightCodeElement(codeEl: HTMLElement, language: string) {
-  const grammar = CODE_GRAMMARS.get(language)
-  if (!grammar) return
-
   const raw = codeEl.textContent ?? ''
   if (!raw.trim()) return
 
-  try {
-    const parsed = parse(raw, grammar as Parameters<typeof parse>[1]).lines
-    const reconstructed = parsed
-      .map((line) => line.tokens.map((token) => token.value).join(''))
-      .join('\n')
-    if (reconstructed !== raw) return
+  const parsed = parseHighlightedCode(raw, language)
+  if (!parsed) return
 
-    const doc = codeEl.ownerDocument
-    const frag = doc.createDocumentFragment()
-    parsed.forEach(({ tokens }, lineIndex) => {
-      if (lineIndex > 0) {
-        frag.appendChild(doc.createTextNode('\n'))
+  const doc = codeEl.ownerDocument
+  const frag = doc.createDocumentFragment()
+  parsed.forEach(({ tokens }, lineIndex) => {
+    if (lineIndex > 0) {
+      frag.appendChild(doc.createTextNode('\n'))
+    }
+    for (const token of tokens) {
+      if (token.type === 'space') {
+        frag.appendChild(doc.createTextNode(token.value))
+      } else {
+        const span = doc.createElement('span')
+        span.className = `sh__${token.type}`
+        span.textContent = token.value
+        frag.appendChild(span)
       }
-      for (const token of tokens) {
-        if (token.type === 'space') {
-          frag.appendChild(doc.createTextNode(token.value))
-        } else {
-          const span = doc.createElement('span')
-          span.className = `sh__${token.type}`
-          span.textContent = token.value
-          frag.appendChild(span)
-        }
-      }
-    })
-    codeEl.replaceChildren(frag)
-  } catch {
-    // 语法解析异常时保持原始纯文本代码
-  }
+    }
+  })
+  codeEl.replaceChildren(frag)
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -145,7 +116,7 @@ export function RssArticleContent({
   const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
 
   const normalizedHtml = useMemo(
-    () => preparedHtml ?? normalizeRssHtml(rawHtml, { title, baseUrl }),
+    () => preparedHtml ?? prepareRssArticle(rawHtml, { title, baseUrl }).html,
     [preparedHtml, rawHtml, title, baseUrl],
   )
 

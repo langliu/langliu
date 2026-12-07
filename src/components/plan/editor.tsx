@@ -46,7 +46,7 @@ const TaskDescriptionEditor = lazy(() =>
 )
 
 export type WorkspaceData = Awaited<ReturnType<typeof listPlan>>
-export type Project = WorkspaceData['projects'][number]
+type Project = WorkspaceData['projects'][number]
 export type Task = WorkspaceData['tasks'][number]
 export type EditorState =
   | { kind: 'project'; project?: Project }

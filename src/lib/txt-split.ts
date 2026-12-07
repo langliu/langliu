@@ -381,7 +381,7 @@ function countOversized(result: Pick<SplitResult, 'loose' | 'volumes'>) {
     .length
 }
 
-export function splitByLength(text: string, size: number): SplitResult {
+function splitByLength(text: string, size: number): SplitResult {
   const paragraphs = text
     .split(/\n+/)
     .map((p) => p.trim())

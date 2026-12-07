@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import {
+  isValidCoverUrl,
   NOVEL_IMAGE_MAX_BYTES,
   novelImageExtension,
   novelImageMimeForExt,
@@ -12,20 +13,6 @@ import { novelStatuses } from './novel-utils'
 import { authMiddleware } from './session'
 
 const idSchema = z.string().trim().min(1, '缺少 ID')
-
-const COVER_KEY_RE = /^\/covers\/[a-z0-9-]+\.(png|jpg|webp|gif)$/i
-
-function isValidCoverUrl(value: string): boolean {
-  if (COVER_KEY_RE.test(value)) {
-    return true
-  }
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
 
 const novelInputSchema = z.object({
   name: z.string().trim().min(1, '请填写名称').max(100, '名称最多 100 个字'),

@@ -5,11 +5,8 @@ import { z } from 'zod'
 import { getDb } from './db'
 import { registerNovelMcpTools } from './mcp-novels'
 import { registerPlanMcpTools } from './mcp-plan'
+import { jsonContent } from './mcp-response'
 import { category, navLink, subcategory } from './schema'
-
-function jsonContent(data: unknown) {
-  return { content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] }
-}
 
 function likePattern(query: string) {
   // Strip LIKE wildcards from user input; SQLite LIKE is already case-insensitive for ASCII.

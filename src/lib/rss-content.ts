@@ -1,5 +1,5 @@
 const INVISIBLE_TEXT_RE = /(?:\u200b|\u200c|\u200d|\ufeff|\u034f|\u00ad|\u2800)+/g
-const TRACKING_IMG_URL_RE =
+export const TRACKING_IMG_URL_RE =
   /(?:^|[/.?_-])(?:1x1|spacer|clear|blank|pixel|beacon)(?:\.[a-z0-9]+)?(?:[?#]|$)|feeds\.feedburner\.com\/~r\/|open\.substack\.com|\/track\/open|mailchi\.mp\/track|list-manage\.com\/track|pixel\.wp\.com|fls-na\.amazon/i
 
 const BLOCK_TAGS = new Set([
@@ -88,7 +88,7 @@ function normalizeCompareText(value: string): string {
     .replace(/[\s\p{P}\p{S}]+/gu, '')
 }
 
-function parsePixelSize(value: string | null): number | null {
+export function parsePixelSize(value: string | null | undefined): number | null {
   if (!value) return null
   const trimmed = value.trim().replace(/px$/i, '')
   if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return null
@@ -96,7 +96,7 @@ function parsePixelSize(value: string | null): number | null {
   return Number.isFinite(num) ? num : null
 }
 
-function resolveUrl(raw: string | null, baseUrl?: string): string | null {
+export function resolveHttpUrl(raw: string | null | undefined, baseUrl?: string): string | null {
   const value = raw?.trim()
   if (!value) return null
   if (value.startsWith('#') || /^mailto:/i.test(value)) return value
@@ -270,7 +270,7 @@ function cleanImagesAndLinks(root: Element, baseUrl?: string) {
   let prevImgParent: Node | null = null
 
   for (const img of Array.from(root.querySelectorAll('img'))) {
-    const src = resolveUrl(img.getAttribute('src'), baseUrl)
+    const src = resolveHttpUrl(img.getAttribute('src'), baseUrl)
     const width = parsePixelSize(img.getAttribute('width'))
     const height = parsePixelSize(img.getAttribute('height'))
 
@@ -310,7 +310,7 @@ function cleanImagesAndLinks(root: Element, baseUrl?: string) {
   }
 
   for (const link of Array.from(root.querySelectorAll('a'))) {
-    const href = resolveUrl(link.getAttribute('href'), baseUrl)
+    const href = resolveHttpUrl(link.getAttribute('href'), baseUrl)
     if (!href) {
       const parent = link.parentNode
       if (parent) {
@@ -496,7 +496,7 @@ export interface RssHeading {
   text: string
 }
 
-export interface PreparedRssArticle {
+interface PreparedRssArticle {
   html: string
   headings: RssHeading[]
   wordCount: number
@@ -568,11 +568,4 @@ export function prepareRssArticle(
     wordCount,
     readingMinutes,
   }
-}
-
-export function normalizeRssHtml(
-  html: string,
-  options?: { title?: string; baseUrl?: string },
-): string {
-  return prepareRssArticle(html, options).html
 }

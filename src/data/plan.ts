@@ -1,4 +1,4 @@
-export type PlanResource = {
+type PlanResource = {
   /** 资源标题 */
   title: string
   description: string
@@ -7,7 +7,7 @@ export type PlanResource = {
   icon?: string
 }
 
-export type PlanSection = {
+type PlanSection = {
   /** 页内锚点 */
   id: string
   category: string

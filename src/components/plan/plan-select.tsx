@@ -90,7 +90,7 @@ export function nextMondayIsoDate() {
   return toIsoDate(date)
 }
 
-export type DueDateState = {
+type DueDateState = {
   label: string
   tone: 'overdue' | 'soon' | 'normal' | 'done'
   overdue: boolean

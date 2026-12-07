@@ -32,7 +32,7 @@ import { Label } from '~/components/ui/label'
 import { Switch } from '~/components/ui/switch'
 import { toast } from '~/components/ui/toast'
 import { deleteLink, type NavCategory, type NavLinkItem } from '~/lib/nav'
-import { cn } from '~/lib/utils'
+import { cn, countCategoryLinks } from '~/lib/utils'
 
 import { AddDrawer } from './add-drawer'
 
@@ -51,10 +51,6 @@ function hashIndex(text: string, mod: number) {
     hash = (hash * 31 + text.charCodeAt(i)) | 0
   }
   return Math.abs(hash) % mod
-}
-
-function countLinks(cat: NavCategory) {
-  return cat.subcategories.reduce((total, sub) => total + sub.links.length, 0)
 }
 
 function hostname(url: string) {
@@ -142,8 +138,8 @@ export function NavBoard({ board, activeCat }: { board: NavCategory[]; activeCat
 
   const activeName =
     activeId === 'all' ? '全部站点' : (board.find((cat) => cat.id === activeId)?.name ?? '全部站点')
-  const totalScopedCount = scoped.reduce((total, cat) => total + countLinks(cat), 0)
-  const visibleCount = visible.reduce((total, cat) => total + countLinks(cat), 0)
+  const totalScopedCount = scoped.reduce((total, cat) => total + countCategoryLinks(cat), 0)
+  const visibleCount = visible.reduce((total, cat) => total + countCategoryLinks(cat), 0)
 
   function openCreate() {
     setEditingLink(null)
@@ -298,7 +294,7 @@ export function NavBoard({ board, activeCat }: { board: NavCategory[]; activeCat
                   </div>
                   <h2 className='text-base font-semibold tracking-tight'>{cat.name}</h2>
                   <Badge variant='secondary' className='px-2 text-[11px] tabular-nums'>
-                    {countLinks(cat)}
+                    {countCategoryLinks(cat)}
                   </Badge>
                 </div>
               ) : null}

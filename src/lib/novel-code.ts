@@ -1,6 +1,6 @@
 import { parseNovelImageLine } from './novel-image'
 
-export type NovelBlock =
+type NovelBlock =
   | { kind: 'text'; text: string }
   | { kind: 'image'; src: string; alt: string }
   | { kind: 'code'; language: string; code: string }
@@ -9,7 +9,7 @@ const INVISIBLE_CHARS = /[\u200b-\u200d\ufeff]+/g
 const FENCE_OPEN_RE = /^(`{3,}|~{3,})[ \t]*([a-zA-Z0-9_+#.-]*)[ \t]*$/
 
 /** 规范化代码块文本：保留换行与相对缩进，去掉外层公共缩进与首尾空行。 */
-export function normalizeCodeText(raw: string): string {
+function normalizeCodeText(raw: string): string {
   const lines = raw
     .replace(/\r\n?/g, '\n')
     .replace(/\u00a0/g, ' ')

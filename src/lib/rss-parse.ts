@@ -91,7 +91,7 @@ function decodeEntities(text: string): string {
 }
 
 /** 去掉 HTML 标签、隐藏预览块和残留实体，压成单行纯文本（用于标题和摘要） */
-export function stripHtml(html: string): string {
+function stripHtml(html: string): string {
   return decodeEntities(
     html
       .replace(/<(script|style|head|title|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')

@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
+import { errorContent, jsonContent } from './mcp-response'
+import { isValidCoverUrl } from './novel-image'
 import { novelStatuses, novelStatusLabels, readingOrder } from './novel-utils'
 import {
   createNovel,
@@ -18,34 +20,11 @@ import {
   updateNovel,
 } from './novels.server'
 
-const COVER_KEY_RE = /^\/covers\/[a-z0-9-]+\.(png|jpg|webp|gif)$/i
-
-function isValidCoverUrl(value: string): boolean {
-  if (COVER_KEY_RE.test(value)) return true
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
 const coverSchema = z
   .string()
   .trim()
   .max(500)
   .refine(isValidCoverUrl, { error: '封面需要是合法的图片 URL 或站内 /covers/ 路径' })
-
-function jsonContent(data: unknown) {
-  return { content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] }
-}
-
-function errorContent(message: string) {
-  return {
-    isError: true as const,
-    content: [{ type: 'text' as const, text: message }],
-  }
-}
 
 async function resolveNovel(ref: string) {
   const trimmed = ref.trim()

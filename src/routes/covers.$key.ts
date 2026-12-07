@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getCoverBucket } from '~/lib/covers'
+import { isValidCoverKey } from '~/lib/novel-image'
 
 const notFound = () => new Response('Not Found', { status: 404 })
 
@@ -14,7 +15,7 @@ export const Route = createFileRoute('/covers/$key')({
           return notFound()
         }
         // 拒绝路径分隔符，只允许裸 key
-        if (!/^[a-z0-9-]+\.(png|jpg|webp|gif)$/i.test(params.key)) {
+        if (!isValidCoverKey(params.key)) {
           return notFound()
         }
         const object = await bucket.get(params.key)

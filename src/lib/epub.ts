@@ -179,7 +179,7 @@ const DECLARED_ENCODING = /encoding\s*=\s*["']([\w-]+)["']/i
 const CHAPTER_NUMERAL = /第([0-9零〇一二三四五六七八九十百千万两]+)(?=[章节回卷部集话])/g
 const PUNCTUATION = /[\s\p{P}\p{S}]+/gu
 
-export type EpubImage = {
+type EpubImage = {
   id: string
   blob: Blob
   type: string
@@ -1225,7 +1225,6 @@ class Segments {
   private active: number
   private firstHit = -1
   private parts: string[] = []
-  private any = false
   private onlyHeading = true
 
   constructor(count: number, anchors: Map<Element, number>, onImage?: ImageResolver) {
@@ -1331,7 +1330,6 @@ class Segments {
 
   private push(text: string, heading: boolean) {
     this.parts.push(text)
-    this.any = true
     this.onlyHeading &&= heading
   }
 
@@ -1353,7 +1351,6 @@ class Segments {
       this.buckets[this.active]?.push({ text, heading: this.onlyHeading })
     }
     this.parts = []
-    this.any = false
     this.onlyHeading = true
   }
 }

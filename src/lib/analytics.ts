@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 
-export type AnalyticsConfig = {
+type AnalyticsConfig = {
   gaId: string | null
   gtmId: string | null
 }

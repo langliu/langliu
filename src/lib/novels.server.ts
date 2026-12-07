@@ -13,7 +13,7 @@ import type {
 import { countWords, readingOrder } from './novel-utils'
 import { novel, novelChapter, novelVolume } from './schema'
 
-export type NovelInput = {
+type NovelInput = {
   name: string
   author?: string | undefined
   cover?: string | undefined
@@ -21,9 +21,9 @@ export type NovelInput = {
   status: NovelStatus
 }
 
-export type VolumeInput = { id?: string | undefined; name: string }
+type VolumeInput = { id?: string | undefined; name: string }
 
-export type ChapterInput = {
+type ChapterInput = {
   novelId: string
   id?: string | undefined
   volumeId: string | null
