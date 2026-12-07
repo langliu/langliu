@@ -1,8 +1,61 @@
+.rss-read-pane {
+  timeline-scope: --rss-read;
+}
+
+.rss-read-scroller {
+  scroll-timeline: --rss-read block;
+}
+
+.rss-read-progress {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes rss-grow-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .rss-read-progress {
+      display: block;
+      transform-origin: 0 50%;
+      animation: rss-grow-progress auto linear;
+      animation-timeline: --rss-read;
+    }
+  }
+}
+
+.rss-lightbox:modal {
+  overscroll-behavior: contain;
+}
+
+.rss-lightbox::backdrop {
+  background: rgb(0 0 0 / 0.84);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.rss-article-title {
+  text-wrap: balance;
+  letter-spacing: -0.022em;
+}
+
 .rss-prose {
-  font-size: 15.5px;
-  line-height: 1.82;
-  color: hsl(var(--foreground) / 0.9);
+  font-size: 16px;
+  line-height: 1.88;
+  letter-spacing: 0.006em;
+  color: hsl(var(--foreground) / 0.88);
   overflow-wrap: anywhere;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  --rss-code-surface: hsl(var(--muted) / 0.45);
+  --rss-code-header: hsl(var(--muted) / 0.6);
   --rss-code-keyword: #8b2374;
   --rss-code-string: #16634c;
   --rss-code-property: #234d92;
@@ -10,10 +63,27 @@
 }
 
 .dark .rss-prose {
-  --rss-code-keyword: #f1a0d9;
-  --rss-code-string: #99d8b2;
-  --rss-code-property: #a6c9fb;
-  --rss-code-comment: #a7afb9;
+  --rss-code-surface: rgb(8 10 14 / 0.72);
+  --rss-code-header: rgb(255 255 255 / 0.035);
+  --rss-code-keyword: #f4a5dc;
+  --rss-code-string: #9ee0b8;
+  --rss-code-property: #9ec5ff;
+  --rss-code-comment: #8e98a6;
+}
+
+.rss-prose ::selection {
+  background: hsl(var(--brand) / 0.28);
+  color: hsl(var(--foreground));
+}
+
+.rss-prose[data-font-size='sm'] {
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+
+.rss-prose[data-font-size='lg'] {
+  font-size: 17.5px;
+  line-height: 1.94;
 }
 
 .rss-prose > :first-child {
@@ -25,13 +95,15 @@
 }
 
 .rss-prose p {
-  margin-block: 0.95rem;
+  margin-block: 1.05rem;
+  text-wrap: pretty;
 }
 
 .rss-prose > div:not(.rss-table-wrap):not(.rss-code-block):not(.rss-media) {
-  margin-block: 0.85rem;
+  margin-block: 0.9rem;
 }
 
+/* 章节与小节标题 */
 .rss-prose h1,
 .rss-prose h2,
 .rss-prose h3,
@@ -41,35 +113,52 @@
   color: hsl(var(--foreground));
   font-weight: 600;
   line-height: 1.38;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+  scroll-margin-top: 1.5rem;
 }
 
 .rss-prose h1 {
-  margin-top: 2.1rem;
-  margin-bottom: 0.85rem;
-  font-size: 1.45rem;
+  margin-top: 2.4rem;
+  margin-bottom: 0.95rem;
+  font-size: 1.5rem;
 }
 
 .rss-prose h2 {
-  margin-top: 2rem;
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid hsl(var(--border) / 0.55);
-  font-size: 1.25rem;
+  position: relative;
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+  padding-left: 0.75rem;
+  padding-bottom: 0.55rem;
+  font-size: 1.28rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.5);
+}
+
+.rss-prose h2::before {
+  content: '';
+  position: absolute;
+  top: 0.22em;
+  bottom: 0.75rem;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, hsl(var(--brand)), hsl(var(--brand) / 0.35));
 }
 
 .rss-prose h3 {
-  margin-top: 1.6rem;
-  margin-bottom: 0.6rem;
-  font-size: 1.1rem;
+  margin-top: 1.85rem;
+  margin-bottom: 0.65rem;
+  font-size: 1.12rem;
+  color: hsl(var(--foreground) / 0.96);
 }
 
 .rss-prose h4,
 .rss-prose h5,
 .rss-prose h6 {
-  margin-top: 1.3rem;
+  margin-top: 1.4rem;
   margin-bottom: 0.5rem;
   font-size: 1rem;
+  color: hsl(var(--foreground) / 0.92);
 }
 
 .rss-prose strong,
@@ -78,15 +167,22 @@
   font-weight: 600;
 }
 
+.rss-prose em,
+.rss-prose i {
+  color: hsl(var(--foreground) / 0.94);
+}
+
+/* 链接 */
 .rss-prose a {
   color: hsl(var(--brand));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--brand) / 0.35);
-  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--brand) / 0.32);
+  text-underline-offset: 3.5px;
   text-decoration-thickness: 1px;
   transition:
     color 150ms ease,
-    text-decoration-color 150ms ease;
+    text-decoration-color 150ms ease,
+    background-color 150ms ease;
 }
 
 .rss-prose a:hover {
@@ -98,31 +194,33 @@
   text-decoration: none;
 }
 
+/* 行内代码与按键 */
 .rss-prose :not(pre) > code,
 .rss-prose kbd {
   font-family: var(--font-mono);
-  font-size: 0.86em;
-  padding: 0.14em 0.38em;
-  border-radius: 0.35rem;
-  background: hsl(var(--muted) / 0.85);
+  font-size: 0.84em;
+  padding: 0.14em 0.42em;
+  border-radius: 0.375rem;
+  background: hsl(var(--muted) / 0.82);
   border: 1px solid hsl(var(--border) / 0.65);
-  color: hsl(var(--foreground) / 0.95);
+  color: hsl(var(--foreground) / 0.96);
   white-space: break-spaces;
 }
 
 .rss-prose a > code {
   color: inherit;
-  border-color: hsl(var(--brand) / 0.25);
-  background: hsl(var(--brand) / 0.1);
+  border-color: hsl(var(--brand) / 0.28);
+  background: hsl(var(--brand) / 0.12);
 }
 
-/* 增强后的代码块卡片与回退 pre */
+/* 代码块卡片与回退 pre */
 .rss-prose .rss-code-block {
-  margin-block: 1.35rem;
+  margin-block: 1.5rem;
   overflow: hidden;
-  border-radius: 0.75rem;
-  border: 1px solid hsl(var(--border) / 0.75);
-  background: hsl(var(--muted) / 0.42);
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--border) / 0.72);
+  background: var(--rss-code-surface);
+  box-shadow: 0 8px 24px -14px rgb(0 0 0 / 0.45);
 }
 
 .rss-prose .rss-code-header {
@@ -130,53 +228,62 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.4rem 0.85rem;
-  border-bottom: 1px solid hsl(var(--border) / 0.6);
-  background: hsl(var(--muted) / 0.5);
+  padding: 0.48rem 0.95rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.55);
+  background: var(--rss-code-header);
   font-size: 11px;
   color: hsl(var(--muted-foreground));
 }
 
 .rss-prose .rss-code-lang {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--font-mono);
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  color: hsl(var(--muted-foreground) / 0.9);
 }
 
 .rss-prose .rss-code-copy {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.15rem 0.45rem;
-  border-radius: 0.375rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
   font-size: 11px;
+  font-weight: 500;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
   transition:
     background-color 150ms ease,
+    border-color 150ms ease,
     color 150ms ease;
 }
 
 .rss-prose .rss-code-copy:hover {
+  border-color: hsl(var(--border) / 0.7);
   background: hsl(var(--accent));
   color: hsl(var(--foreground));
 }
 
 .rss-prose .rss-code-copy[data-copied='true'] {
-  color: rgb(16 185 129);
+  border-color: rgb(16 185 129 / 0.35);
+  background: rgb(16 185 129 / 0.12);
+  color: rgb(52 211 153);
 }
 
 .rss-prose pre {
-  margin-block: 1.35rem;
-  padding: 0.95rem 1.1rem;
+  margin-block: 1.5rem;
+  padding: 1.05rem 1.2rem;
   overflow-x: auto;
-  border-radius: 0.75rem;
-  border: 1px solid hsl(var(--border) / 0.75);
-  background: hsl(var(--muted) / 0.42);
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--border) / 0.72);
+  background: var(--rss-code-surface);
   font-family: var(--font-mono);
   font-size: 13.5px;
-  line-height: 1.68;
+  line-height: 1.72;
   color: hsl(var(--foreground) / 0.92);
   white-space: pre;
   tab-size: 4;
@@ -220,19 +327,33 @@
   color: var(--rss-code-comment);
 }
 
-/* 图片与图注 */
+/* 图片与图注：画廊级边框阴影与悬停反馈 */
 .rss-prose .rss-media {
-  margin-block: 1.25rem;
+  margin-block: 1.5rem;
 }
 
 .rss-prose img:not([data-inline='true']) {
   display: block;
   max-width: 100%;
+  max-height: min(76vh, 720px);
+  width: auto;
   height: auto;
-  margin: 1.25rem auto;
-  border-radius: 0.75rem;
-  border: 1px solid hsl(var(--border) / 0.65);
+  object-fit: contain;
+  margin: 1.5rem auto;
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--border) / 0.72);
+  background: hsl(var(--muted) / 0.35);
+  box-shadow: 0 14px 36px -14px rgb(0 0 0 / 0.58);
   cursor: zoom-in;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.rss-prose img:not([data-inline='true']):hover {
+  border-color: hsl(var(--brand) / 0.45);
+  box-shadow: 0 18px 42px -14px rgb(0 0 0 / 0.7);
 }
 
 .rss-prose a img:not([data-inline='true']) {
@@ -255,25 +376,27 @@
 }
 
 .rss-prose figure {
-  margin-block: 1.35rem;
+  margin-block: 1.6rem;
 }
 
 .rss-prose figcaption {
-  margin-top: 0.5rem;
+  margin-top: 0.65rem;
   text-align: center;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground) / 0.9);
 }
 
-/* 引用 */
+/* 引用卡片 */
 .rss-prose blockquote {
-  margin-block: 1.25rem;
-  padding: 0.7rem 1rem;
-  border-left: 3px solid hsl(var(--brand) / 0.55);
-  border-radius: 0 0.5rem 0.5rem 0;
-  background: hsl(var(--muted) / 0.32);
-  color: hsl(var(--muted-foreground));
+  margin-block: 1.5rem;
+  padding: 0.95rem 1.25rem;
+  border: 1px solid hsl(var(--border) / 0.45);
+  border-left: 3px solid hsl(var(--brand) / 0.72);
+  border-radius: 0.25rem 0.75rem 0.75rem 0.25rem;
+  background: linear-gradient(90deg, hsl(var(--brand) / 0.06), hsl(var(--muted) / 0.26) 45%);
+  color: hsl(var(--foreground) / 0.82);
+  text-wrap: pretty;
 }
 
 .rss-prose blockquote > :first-child {
@@ -287,7 +410,7 @@
 /* 列表 */
 .rss-prose ul,
 .rss-prose ol {
-  margin-block: 0.9rem;
+  margin-block: 1.05rem;
   padding-left: 1.5rem;
 }
 
@@ -300,52 +423,61 @@
 }
 
 .rss-prose li {
-  margin-block: 0.35rem;
+  margin-block: 0.45rem;
+  padding-left: 0.2rem;
+  text-wrap: pretty;
 }
 
-.rss-prose li::marker {
-  color: hsl(var(--muted-foreground) / 0.75);
+.rss-prose ul > li::marker {
+  color: hsl(var(--brand) / 0.72);
+}
+
+.rss-prose ol > li::marker {
+  color: hsl(var(--muted-foreground) / 0.85);
+  font-variant-numeric: tabular-nums;
 }
 
 .rss-prose li > ul,
 .rss-prose li > ol {
-  margin-block: 0.35rem;
+  margin-block: 0.4rem;
 }
 
 .rss-prose dl {
-  margin-block: 1rem;
+  margin-block: 1.15rem;
 }
 
 .rss-prose dt {
-  margin-top: 0.75rem;
+  margin-top: 0.85rem;
   font-weight: 600;
   color: hsl(var(--foreground));
 }
 
 .rss-prose dd {
-  margin-top: 0.2rem;
+  margin-top: 0.25rem;
   padding-left: 1rem;
   color: hsl(var(--muted-foreground));
 }
 
-/* 真实数据表格 */
+/* 数据表格 */
 .rss-prose .rss-table-wrap {
-  margin-block: 1.35rem;
+  margin-block: 1.5rem;
   overflow-x: auto;
-  border-radius: 0.75rem;
-  border: 1px solid hsl(var(--border) / 0.75);
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--border) / 0.72);
+  background: hsl(var(--muted) / 0.14);
+  box-shadow: 0 8px 24px -16px rgb(0 0 0 / 0.45);
 }
 
 .rss-prose .rss-table-wrap > table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.875rem;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .rss-prose .rss-table-wrap th {
-  padding: 0.6rem 0.85rem;
-  border-bottom: 1px solid hsl(var(--border) / 0.75);
+  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.72);
   background: hsl(var(--muted) / 0.55);
   font-weight: 600;
   text-align: left;
@@ -354,9 +486,13 @@
 }
 
 .rss-prose .rss-table-wrap td {
-  padding: 0.6rem 0.85rem;
-  border-bottom: 1px solid hsl(var(--border) / 0.5);
+  padding: 0.68rem 0.95rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.45);
   vertical-align: top;
+}
+
+.rss-prose .rss-table-wrap tbody tr:nth-child(even) {
+  background: hsl(var(--muted) / 0.14);
 }
 
 .rss-prose .rss-table-wrap tbody tr:last-child td {
@@ -364,19 +500,20 @@
 }
 
 .rss-prose .rss-table-wrap tbody tr:hover {
-  background: hsl(var(--muted) / 0.25);
+  background: hsl(var(--muted) / 0.32);
 }
 
 /* 分隔线与标注 */
 .rss-prose hr {
-  margin-block: 1.75rem;
+  margin-block: 2.1rem;
+  height: 1px;
   border: 0;
-  border-top: 1px solid hsl(var(--border) / 0.65);
+  background: linear-gradient(90deg, transparent, hsl(var(--border) / 0.9), transparent);
 }
 
 .rss-prose mark {
-  padding: 0.05em 0.25em;
-  border-radius: 0.25rem;
+  padding: 0.08em 0.3em;
+  border-radius: 0.3rem;
   background: hsl(var(--brand) / 0.22);
   color: hsl(var(--foreground));
 }

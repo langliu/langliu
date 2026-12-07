@@ -490,18 +490,56 @@ function removeDuplicateLeadHeading(root: Element, title?: string) {
   }
 }
 
+export interface RssHeading {
+  id: string
+  level: 2 | 3
+  text: string
+}
+
+export interface PreparedRssArticle {
+  html: string
+  headings: RssHeading[]
+  wordCount: number
+  readingMinutes: number
+}
+
+function estimateWordCount(text: string): number {
+  const cjk = text.match(/[\u3400-\u9fff\uf900-\ufaff]/g)?.length ?? 0
+  const latin =
+    text.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+/g)?.length ?? 0
+  return cjk + latin
+}
+
+function extractHeadings(root: Element): RssHeading[] {
+  const headings: RssHeading[] = []
+  let seq = 0
+  for (const el of Array.from(root.querySelectorAll('h2, h3'))) {
+    const text = cleanText(el.textContent)
+    if (!text) continue
+    seq += 1
+    const id = `rss-sec-${seq}`
+    el.id = id
+    headings.push({
+      id,
+      level: el.tagName === 'H2' ? 2 : 3,
+      text,
+    })
+  }
+  return headings
+}
+
 /**
- * 规整 RSS 文章正文 HTML（兼容已入库旧文章与新清洗文章）：
+ * 规整 RSS 文章正文 HTML 并提取目录锚点与阅读时长：
  * - 自动识别并解包邮件 Newsletter 的多层排版表格，保留真正的数据表格
  * - 清理追踪像素、空占位段、零宽字符、重复标题与多余分隔线
  * - 补全相对链接和图片地址，移除会破坏比例的固定宽高属性
  */
-export function normalizeRssHtml(
+export function prepareRssArticle(
   html: string,
   options?: { title?: string; baseUrl?: string },
-): string {
+): PreparedRssArticle {
   if (!html.trim() || typeof DOMParser === 'undefined') {
-    return html
+    return { html, headings: [], wordCount: 0, readingMinutes: 0 }
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const root = doc.body
@@ -520,5 +558,21 @@ export function normalizeRssHtml(
     el.removeAttribute('data-rss-unwrapped')
   }
 
-  return root.innerHTML.trim()
+  const headings = extractHeadings(root)
+  const wordCount = estimateWordCount(root.textContent ?? '')
+  const readingMinutes = wordCount > 0 ? Math.max(1, Math.round(wordCount / 360)) : 0
+
+  return {
+    html: root.innerHTML.trim(),
+    headings,
+    wordCount,
+    readingMinutes,
+  }
+}
+
+export function normalizeRssHtml(
+  html: string,
+  options?: { title?: string; baseUrl?: string },
+): string {
+  return prepareRssArticle(html, options).html
 }

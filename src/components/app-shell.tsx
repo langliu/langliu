@@ -45,6 +45,8 @@ type AppKey = 'nav' | 'novels' | 'plan' | 'rss' | 'video'
 
 type PlanProjectLink = { id: string; name: string; taskCount?: number }
 
+type RssFeedLink = { id: string; title: string; articleCount: number }
+
 const APP_ITEMS = [
   { key: 'nav' as const, label: '个人导航', shortLabel: '导航', icon: Compass, authOnly: true },
   { key: 'novels' as const, label: '小说书架', shortLabel: '小说', icon: BookOpen, authOnly: true },
@@ -97,6 +99,7 @@ export function AppShell({
   novels = [],
   projects = [],
   rss,
+  lockViewport = false,
   children,
 }: {
   /** 未登录访问公开页（如 /video）时为 null */
@@ -104,14 +107,24 @@ export function AppShell({
   board?: NavCategory[]
   novels?: NovelSummary[]
   projects?: PlanProjectLink[]
-  rss?: { feeds: number; articles: number }
+  rss?: { feeds: RssFeedLink[]; articles: number }
+  /** 锁定外层视口高度，仅让页面内部主区域滚动（用于分栏阅读等工作台） */
+  lockViewport?: boolean
   children: ReactNode
 }) {
   return (
     <TooltipProvider delay={150}>
-      <SidebarProvider style={DUAL_SIDEBAR_STYLE}>
+      <SidebarProvider
+        style={DUAL_SIDEBAR_STYLE}
+        className={cn(lockViewport && 'h-dvh max-h-dvh overflow-hidden')}
+      >
         <AppSidebar email={email} board={board} novels={novels} projects={projects} rss={rss} />
-        <SidebarInset className='app-canvas-glow relative overflow-x-clip border border-border/50 md:shadow-2xl'>
+        <SidebarInset
+          className={cn(
+            'app-canvas-glow relative border border-border/50 md:shadow-2xl',
+            lockViewport ? 'min-h-0 overflow-hidden' : 'overflow-x-clip',
+          )}
+        >
           {children}
         </SidebarInset>
       </SidebarProvider>
@@ -130,7 +143,7 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className='sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border/60 bg-background/75 px-4 backdrop-blur-xl supports-backdrop-filter:bg-background/65 md:px-6'>
+    <header className='sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/75 px-4 backdrop-blur-xl supports-backdrop-filter:bg-background/65 md:px-6'>
       <div className='flex min-w-0 items-center gap-2.5'>
         <SidebarTrigger className='text-muted-foreground transition-colors hover:text-foreground' />
         <Separator orientation='vertical' className='h-4 bg-border/70' />
@@ -177,7 +190,7 @@ function AppSidebar({
   board: NavCategory[]
   novels: NovelSummary[]
   projects: PlanProjectLink[]
-  rss?: { feeds: number; articles: number }
+  rss?: { feeds: RssFeedLink[]; articles: number }
 }) {
   const router = useRouter()
   const { isMobile, setOpen, setOpenMobile } = useSidebar()
@@ -231,7 +244,9 @@ function AppSidebar({
   const search = new URLSearchParams(searchStr)
   const rawCat = search.get('cat')
   const rawProject = search.get('project')
+  const rawFeed = search.get('feed')
   const activeProject = projects.some(({ id }) => id === rawProject) ? rawProject : null
+  const activeFeed = rss?.feeds.some(({ id }) => id === rawFeed) ? rawFeed : null
   const activeCat = rawCat && board.some((cat) => cat.id === rawCat) ? rawCat : null
   const totalLinks = board.reduce((total, cat) => total + countLinks(cat), 0)
   const hasProjectCounts = projects.some((project) => project.taskCount !== undefined)
@@ -271,7 +286,7 @@ function AppSidebar({
             : '个人工作台'
           : selectedApp === 'rss'
             ? rss
-              ? `${rss.feeds} 个订阅源 · ${rss.articles} 篇文章`
+              ? `${rss.feeds.length} 个订阅源 · ${rss.articles} 篇文章`
               : '聚合外站更新'
             : `${planNavItems.length} 个频道 · ${totalPlanResources} 项资源`
 
@@ -300,6 +315,16 @@ function AppSidebar({
       <Link to='/novels/$novelId' params={{ novelId }} onClick={closeMobile} />
     ) : (
       <Link to='/novels' onClick={closeMobile} />
+    )
+
+  const renderRssLink = (feed?: string) =>
+    onVideo ? (
+      <FullPageLink
+        href={feed ? `/rss?feed=${encodeURIComponent(feed)}` : '/rss'}
+        onClick={closeMobile}
+      />
+    ) : (
+      <Link to='/rss' search={feed ? { feed } : {}} onClick={closeMobile} />
     )
 
   return (
@@ -625,23 +650,62 @@ function AppSidebar({
               ) : null}
 
               {selectedApp === 'rss' ? (
-                <SidebarGroup className='p-0'>
-                  <SidebarGroupContent>
-                    <SidebarMenu className='gap-0.5'>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          render={<FullPageLink href='/rss' onClick={closeMobile} />}
-                          isActive={onRss}
-                          className={navButtonClass}
-                        >
-                          <Rss />
-                          <span className='truncate'>全部文章</span>
-                          {rss ? <CountPill count={rss.articles} active={onRss} /> : null}
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </SidebarGroup>
+                <>
+                  <SidebarGroup className='p-0'>
+                    <SidebarGroupContent>
+                      <SidebarMenu className='gap-0.5'>
+                        <SidebarMenuItem>
+                          <SidebarMenuButton
+                            render={renderRssLink()}
+                            isActive={onRss && !activeFeed}
+                            className={navButtonClass}
+                          >
+                            <Rss />
+                            <span className='truncate'>全部文章</span>
+                            {rss ? (
+                              <CountPill count={rss.articles} active={onRss && !activeFeed} />
+                            ) : null}
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+
+                  {rss && rss.feeds.length > 0 ? (
+                    <SidebarGroup className='p-0'>
+                      <SidebarGroupLabel className='h-6 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground/55'>
+                        我的订阅源
+                      </SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu className='gap-0.5'>
+                          {rss.feeds.map((feed) => {
+                            const isActive = onRss && activeFeed === feed.id
+                            return (
+                              <SidebarMenuItem key={feed.id}>
+                                <SidebarMenuButton
+                                  render={renderRssLink(feed.id)}
+                                  isActive={isActive}
+                                  className={navButtonClass}
+                                  title={feed.title}
+                                >
+                                  <span
+                                    aria-hidden='true'
+                                    className={cn(
+                                      'ml-1 size-1.5 shrink-0 rounded-full transition-colors',
+                                      isActive ? 'bg-brand' : 'bg-muted-foreground/40',
+                                    )}
+                                  />
+                                  <span className='truncate'>{feed.title}</span>
+                                  <CountPill count={feed.articleCount} active={isActive} />
+                                </SidebarMenuButton>
+                              </SidebarMenuItem>
+                            )
+                          })}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  ) : null}
+                </>
               ) : null}
 
               {selectedApp === 'video' ? (

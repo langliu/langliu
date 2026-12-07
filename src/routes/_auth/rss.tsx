@@ -30,7 +30,15 @@ function RssPage() {
       email={email}
       board={board}
       novels={novels}
-      rss={{ feeds: rss.feeds.length, articles: rss.articles.length }}
+      rss={{
+        feeds: rss.feeds.map((item) => ({
+          id: item.id,
+          title: item.title,
+          articleCount: item.articleCount,
+        })),
+        articles: rss.articles.length,
+      }}
+      lockViewport
     >
       <RssReader
         feeds={rss.feeds}

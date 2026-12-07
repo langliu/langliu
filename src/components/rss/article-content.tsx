@@ -99,16 +99,21 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+export type RssFontSize = 'sm' | 'md' | 'lg'
+
 const RssHtmlBody = memo(function RssHtmlBody({
   html: contentHtml,
   containerRef,
+  fontSize,
 }: {
   html: string
   containerRef: RefObject<HTMLDivElement | null>
+  fontSize: RssFontSize
 }) {
   return (
     <div
       ref={containerRef}
+      data-font-size={fontSize}
       className='rss-prose mt-6'
       // 正文已在入库前经白名单清洗，渲染前再经 DOM 排版规整
       dangerouslySetInnerHTML={{ __html: contentHtml }}
@@ -123,19 +128,25 @@ interface LightboxImage {
 
 export function RssArticleContent({
   html: rawHtml,
+  preparedHtml,
   title,
   baseUrl,
+  fontSize = 'md',
 }: {
   html: string
+  /** 若调用方已通过 prepareRssArticle 预规整，直接复用避免二次解析 */
+  preparedHtml?: string
   title?: string
   baseUrl?: string
+  fontSize?: RssFontSize
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
   const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
 
   const normalizedHtml = useMemo(
-    () => normalizeRssHtml(rawHtml, { title, baseUrl }),
-    [rawHtml, title, baseUrl],
+    () => preparedHtml ?? normalizeRssHtml(rawHtml, { title, baseUrl }),
+    [preparedHtml, rawHtml, title, baseUrl],
   )
 
   useEffect(() => {
@@ -231,56 +242,65 @@ export function RssArticleContent({
   }, [normalizedHtml])
 
   useEffect(() => {
-    if (!lightbox) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setLightbox(null)
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (!lightbox) {
+      if (dialog.open) {
+        dialog.close()
+      }
+      return
+    }
+    if (!dialog.open) {
+      dialog.showModal()
+    }
+    // 兼容不支持 closedby='any' 的浏览器（如 Safari）：点击遮罩空白处关闭
+    if ('closedBy' in HTMLDialogElement.prototype) return
+    const onDialogClick = (event: MouseEvent) => {
+      if (event.target === dialog) {
+        dialog.close()
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    dialog.addEventListener('click', onDialogClick)
+    return () => dialog.removeEventListener('click', onDialogClick)
   }, [lightbox])
 
   return (
     <>
-      <RssHtmlBody html={normalizedHtml} containerRef={containerRef} />
+      <RssHtmlBody html={normalizedHtml} containerRef={containerRef} fontSize={fontSize} />
 
-      {lightbox ? (
-        <dialog
-          open
-          aria-modal='true'
-          aria-label={lightbox.alt || '查看大图'}
-          className='fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-black/80 p-4 backdrop-blur-sm md:p-8'
-        >
-          <button
-            type='button'
-            aria-label='关闭大图预览'
-            className='absolute inset-0 cursor-zoom-out'
-            onClick={() => setLightbox(null)}
-          />
-          <button
-            type='button'
-            aria-label='关闭'
-            onClick={() => setLightbox(null)}
-            className='fixed top-4 right-4 z-10 flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white/90 transition-colors hover:bg-black/80 hover:text-white'
-          >
-            <X className='size-4' />
-          </button>
-          <figure className='relative z-10 flex max-h-full max-w-full flex-col items-center'>
-            <img
-              src={lightbox.src}
-              alt={lightbox.alt}
-              referrerPolicy='no-referrer'
-              className='max-h-[85vh] max-w-[92vw] rounded-lg border border-white/10 object-contain shadow-2xl'
-            />
-            {lightbox.alt ? (
-              <figcaption className='mt-3 max-w-xl text-center text-xs text-white/75'>
-                {lightbox.alt}
-              </figcaption>
-            ) : null}
-          </figure>
-        </dialog>
-      ) : null}
+      <dialog
+        ref={dialogRef}
+        aria-label={lightbox?.alt || '查看大图'}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onClose={() => setLightbox(null)}
+        className='rss-lightbox fixed inset-0 m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-4 outline-none open:flex open:size-full open:items-center open:justify-center md:p-8'
+      >
+        {lightbox ? (
+          <>
+            <button
+              type='button'
+              aria-label='关闭'
+              onClick={() => dialogRef.current?.close()}
+              className='fixed top-4 right-4 flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white/90 transition-colors hover:bg-black/80 hover:text-white'
+            >
+              <X className='size-4' />
+            </button>
+            <figure className='flex max-h-full max-w-full flex-col items-center'>
+              <img
+                src={lightbox.src}
+                alt={lightbox.alt}
+                referrerPolicy='no-referrer'
+                className='max-h-[85vh] max-w-[92vw] rounded-xl border border-white/10 object-contain shadow-2xl'
+              />
+              {lightbox.alt ? (
+                <figcaption className='mt-3 max-w-xl text-center text-xs text-white/75'>
+                  {lightbox.alt}
+                </figcaption>
+              ) : null}
+            </figure>
+          </>
+        ) : null}
+      </dialog>
     </>
   )
 }
