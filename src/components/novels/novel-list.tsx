@@ -217,23 +217,44 @@ export function NovelList({ novels }: { novels: NovelSummary[] }) {
                   <p className='text-[11px] text-muted-foreground/80 tabular-nums'>
                     {novel.chapterCount} 章 · {formatWords(novel.wordCount)} 字
                   </p>
-                  <p className='text-[11px] text-muted-foreground/60'>
-                    更新于 <ClientDate time={novel.updatedAt} />
-                  </p>
+                  {novel.readingProgress ? (
+                    <p
+                      title={`上次读到：${novel.readingProgress.chapterTitle}`}
+                      className='truncate text-[11px] font-medium text-brand/90'
+                    >
+                      续读 · {novel.readingProgress.chapterTitle}
+                    </p>
+                  ) : (
+                    <p className='text-[11px] text-muted-foreground/60'>
+                      更新于 <ClientDate time={novel.updatedAt} />
+                    </p>
+                  )}
                 </div>
               </Link>
 
               {/* 有章节时悬浮出现快捷阅读入口 */}
               {novel.chapterCount > 0 ? (
-                <Link
-                  to='/read/$novelId'
-                  params={{ novelId: novel.id }}
-                  aria-label={`开始阅读《${novel.name}》`}
-                  title='开始阅读'
-                  className='absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-full bg-brand/90 text-brand-foreground opacity-0 shadow-lg backdrop-blur transition-all duration-200 group-focus-within:opacity-100 group-hover:opacity-100 hover:scale-105 hover:bg-brand'
-                >
-                  <BookOpen className='size-3.5' />
-                </Link>
+                novel.readingProgress ? (
+                  <Link
+                    to='/read/$novelId/$chapterId'
+                    params={{ novelId: novel.id, chapterId: novel.readingProgress.chapterId }}
+                    aria-label={`继续阅读《${novel.name}》`}
+                    title={`继续阅读：${novel.readingProgress.chapterTitle}`}
+                    className='absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-full bg-brand/90 text-brand-foreground opacity-0 shadow-lg backdrop-blur transition-all duration-200 group-focus-within:opacity-100 group-hover:opacity-100 hover:scale-105 hover:bg-brand'
+                  >
+                    <BookOpen className='size-3.5' />
+                  </Link>
+                ) : (
+                  <Link
+                    to='/read/$novelId'
+                    params={{ novelId: novel.id }}
+                    aria-label={`开始阅读《${novel.name}》`}
+                    title='开始阅读'
+                    className='absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-full bg-brand/90 text-brand-foreground opacity-0 shadow-lg backdrop-blur transition-all duration-200 group-focus-within:opacity-100 group-hover:opacity-100 hover:scale-105 hover:bg-brand'
+                  >
+                    <BookOpen className='size-3.5' />
+                  </Link>
+                )
               ) : null}
             </div>
           ))}

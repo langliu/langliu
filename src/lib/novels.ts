@@ -58,21 +58,29 @@ function validated<T extends z.ZodType>(schema: T) {
 
 export const listNovels = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
-  .handler(async () => {
+  .handler(async ({ context }) => {
     const store = await import('./novels.server')
-    return store.listNovels()
+    return store.listNovels(context.ownerId)
   })
 
 export const getNovel = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
   .validator(validated(z.object({ id: idSchema })))
-  .handler(async ({ data }) => {
+  .handler(async ({ context, data }) => {
     const store = await import('./novels.server')
-    const detail = await store.getNovel(data.id)
+    const detail = await store.getNovel(data.id, context.ownerId)
     if (!detail) {
       throw notFound()
     }
     return detail
+  })
+
+export const getReadingTarget = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .validator(validated(z.object({ novelId: idSchema })))
+  .handler(async ({ context, data }) => {
+    const store = await import('./novels.server')
+    return store.getReadingProgressChapterId(context.ownerId, data.novelId)
   })
 
 export const createNovel = createServerFn({ method: 'POST' })

@@ -12,6 +12,7 @@ export function ChapterGroup({
   title,
   subtitle,
   chapters,
+  lastReadChapterId = null,
   headerActions,
   busyId,
   defaultOpen = true,
@@ -23,6 +24,8 @@ export function ChapterGroup({
   title: string
   subtitle: string
   chapters: ChapterSummary[]
+  /** 上次读到的章节 id，用于在目录里标出续读位置 */
+  lastReadChapterId?: string | null
   /** 分卷自己的操作，未分卷没有 */
   headerActions?: ReactNode
   /** 正在处理中的章节 id，用来避免重复点击 */
@@ -70,89 +73,104 @@ export function ChapterGroup({
           </p>
         ) : (
           <ul className='animate-fade divide-y divide-border/50 border-t border-border/60'>
-            {chapters.map((chapter, index) => (
-              <li
-                key={chapter.id}
-                className='group flex items-center gap-3 px-4 py-2 transition-colors hover:bg-muted/40'
-              >
-                <span className='w-8 shrink-0 text-right font-mono text-xs text-muted-foreground/75 tabular-nums'>
-                  {chapter.index}
-                </span>
-                <Link
-                  to='/novels/$novelId/chapters/$chapterId'
-                  params={{ novelId, chapterId: chapter.id }}
-                  className='min-w-0 flex-1 truncate text-sm text-foreground/95 transition-colors hover:text-brand'
+            {chapters.map((chapter, index) => {
+              const isLastRead = chapter.id === lastReadChapterId
+              return (
+                <li
+                  key={chapter.id}
+                  className={cn(
+                    'group flex items-center gap-3 px-4 py-2 transition-colors hover:bg-muted/40',
+                    isLastRead && 'bg-brand/[0.06]',
+                  )}
                 >
-                  {chapter.title}
-                </Link>
-                <span className='shrink-0 text-xs text-muted-foreground/80 tabular-nums'>
-                  {formatWords(chapter.wordCount)} 字
-                </span>
-                {/* 触屏没有悬停，所以只在宽屏上收起操作按钮 */}
-                <div className='flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-focus-within:opacity-100 md:group-hover:opacity-100'>
-                  <Button
-                    variant='ghost'
-                    size='icon-xs'
-                    aria-label='阅读此章'
-                    title='阅读此章'
-                    className='hover:text-brand'
-                    render={
-                      <Link
-                        to='/read/$novelId/$chapterId'
-                        params={{ novelId, chapterId: chapter.id }}
-                      />
-                    }
+                  <span className='w-8 shrink-0 text-right font-mono text-xs text-muted-foreground/75 tabular-nums'>
+                    {chapter.index}
+                  </span>
+                  <Link
+                    to='/novels/$novelId/chapters/$chapterId'
+                    params={{ novelId, chapterId: chapter.id }}
+                    className='min-w-0 flex-1 truncate text-sm text-foreground/95 transition-colors hover:text-brand'
                   >
-                    <BookOpen />
-                  </Button>
-                  <Button
-                    variant='ghost'
-                    size='icon-xs'
-                    aria-label='上移'
-                    title='上移'
-                    disabled={index === 0 || busyId != null}
-                    onClick={() => onMove(chapter.id, 'up')}
-                  >
-                    <ChevronUp />
-                  </Button>
-                  <Button
-                    variant='ghost'
-                    size='icon-xs'
-                    aria-label='下移'
-                    title='下移'
-                    disabled={index === chapters.length - 1 || busyId != null}
-                    onClick={() => onMove(chapter.id, 'down')}
-                  >
-                    <ChevronDown />
-                  </Button>
-                  <Button
-                    variant='ghost'
-                    size='icon-xs'
-                    aria-label='编辑'
-                    title='编辑'
-                    render={
-                      <Link
-                        to='/novels/$novelId/chapters/$chapterId'
-                        params={{ novelId, chapterId: chapter.id }}
-                      />
-                    }
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    variant='ghost'
-                    size='icon-xs'
-                    aria-label='删除'
-                    title='删除'
-                    className='hover:text-destructive'
-                    disabled={busyId != null}
-                    onClick={() => onDelete(chapter)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </li>
-            ))}
+                    {chapter.title}
+                  </Link>
+                  {isLastRead ? (
+                    <Link
+                      to='/read/$novelId/$chapterId'
+                      params={{ novelId, chapterId: chapter.id }}
+                      className='shrink-0 rounded-full border border-brand/30 bg-brand/12 px-2 py-0.5 text-[10px] font-medium text-brand transition-colors hover:bg-brand/20'
+                    >
+                      上次读到
+                    </Link>
+                  ) : null}
+                  <span className='shrink-0 text-xs text-muted-foreground/80 tabular-nums'>
+                    {formatWords(chapter.wordCount)} 字
+                  </span>
+                  {/* 触屏没有悬停，所以只在宽屏上收起操作按钮 */}
+                  <div className='flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-focus-within:opacity-100 md:group-hover:opacity-100'>
+                    <Button
+                      variant='ghost'
+                      size='icon-xs'
+                      aria-label='阅读此章'
+                      title='阅读此章'
+                      className='hover:text-brand'
+                      render={
+                        <Link
+                          to='/read/$novelId/$chapterId'
+                          params={{ novelId, chapterId: chapter.id }}
+                        />
+                      }
+                    >
+                      <BookOpen />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='icon-xs'
+                      aria-label='上移'
+                      title='上移'
+                      disabled={index === 0 || busyId != null}
+                      onClick={() => onMove(chapter.id, 'up')}
+                    >
+                      <ChevronUp />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='icon-xs'
+                      aria-label='下移'
+                      title='下移'
+                      disabled={index === chapters.length - 1 || busyId != null}
+                      onClick={() => onMove(chapter.id, 'down')}
+                    >
+                      <ChevronDown />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='icon-xs'
+                      aria-label='编辑'
+                      title='编辑'
+                      render={
+                        <Link
+                          to='/novels/$novelId/chapters/$chapterId'
+                          params={{ novelId, chapterId: chapter.id }}
+                        />
+                      }
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='icon-xs'
+                      aria-label='删除'
+                      title='删除'
+                      className='hover:text-destructive'
+                      disabled={busyId != null}
+                      onClick={() => onDelete(chapter)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )
       ) : null}

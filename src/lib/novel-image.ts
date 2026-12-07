@@ -63,7 +63,7 @@ function isNovelImageUrl(src: string): boolean {
   return src.startsWith(prefix) && Boolean(novelImageContentType(src.slice(prefix.length)))
 }
 
-function isAllowedRenderImageSrc(src: string): boolean {
+export function isAllowedRenderImageSrc(src: string): boolean {
   return isNovelImageUrl(src) || isValidCoverUrl(src)
 }
 

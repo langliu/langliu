@@ -28,6 +28,22 @@ export type NovelVolumeGroup = {
   chapters: ChapterSummary[]
 }
 
+export type NovelSummaryProgress = {
+  chapterId: string
+  chapterTitle: string
+  /** 0 - 1 之间的章内滚动比例 */
+  scrollRatio: number
+  /** 毫秒时间戳 */
+  updatedAt: number
+}
+
+export type ReadingProgress = NovelSummaryProgress & {
+  /** 在全书阅读顺序里的序号，从 1 开始 */
+  chapterIndex: number
+  /** 当前视口对应的正文块索引，用于含插图章节的精准恢复 */
+  blockIndex: number | null
+}
+
 export type NovelSummary = {
   id: string
   name: string
@@ -38,6 +54,7 @@ export type NovelSummary = {
   updatedAt: number
   chapterCount: number
   wordCount: number
+  readingProgress: NovelSummaryProgress | null
 }
 
 export type NovelDetail = {
@@ -56,6 +73,7 @@ export type NovelDetail = {
   volumes: NovelVolumeGroup[]
   /** 没有分卷的章节 */
   looseChapters: ChapterSummary[]
+  readingProgress: ReadingProgress | null
 }
 
 export type ChapterContent = {

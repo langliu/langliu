@@ -1,11 +1,22 @@
-import { createFileRoute, Link, useLoaderData, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useLoaderData, useNavigate } from '@tanstack/react-router'
 import { BookOpen, Loader2 } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { Button } from '~/components/ui/button'
 import { readingOrder } from '~/lib/novel-utils'
+import { getReadingTarget } from '~/lib/novels'
 
 export const Route = createFileRoute('/_auth/read/$novelId/')({
+  loader: async ({ params }) => {
+    const chapterId = await getReadingTarget({ data: { novelId: params.novelId } })
+    if (chapterId) {
+      throw redirect({
+        to: '/read/$novelId/$chapterId',
+        params: { novelId: params.novelId, chapterId },
+      })
+    }
+    return null
+  },
   component: StartPage,
 })
 
@@ -13,7 +24,7 @@ function StartPage() {
   const detail = useLoaderData({ from: '/_auth/read/$novelId' })
   const navigate = useNavigate()
 
-  // 上次读到哪记在浏览器里，服务端拿不到，所以挂载后再决定打开哪一章
+  // 云端还没有记录时，兼容读取浏览器本地旧进度，否则从第一章开始
   useEffect(() => {
     const order = readingOrder(detail)
     if (order.length === 0) {

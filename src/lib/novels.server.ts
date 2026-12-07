@@ -9,9 +9,11 @@ import type {
   NovelDetail,
   NovelStatus,
   NovelSummary,
+  NovelSummaryProgress,
+  ReadingProgress,
 } from './novel-utils'
 import { countWords, readingOrder } from './novel-utils'
-import { novel, novelChapter, novelVolume } from './schema'
+import { novel, novelChapter, novelReadingProgress, novelVolume } from './schema'
 
 type NovelInput = {
   name: string
@@ -59,36 +61,77 @@ async function exists(query: Promise<{ id: string }[]>) {
   return Boolean((await query)[0])
 }
 
-export async function listNovels(): Promise<NovelSummary[]> {
-  const rows = await getDb()
-    .select({
-      id: novel.id,
-      name: novel.name,
-      author: novel.author,
-      cover: novel.cover,
-      status: novel.status,
-      updatedAt: novel.updatedAt,
-      chapterCount: count(novelChapter.id),
-      wordCount: sql<number>`coalesce(sum(${novelChapter.wordCount}), 0)`,
+function clampRatio(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0
+  }
+  return Math.min(1, Math.max(0, value))
+}
+
+export async function listNovels(ownerId?: string): Promise<NovelSummary[]> {
+  const db = getDb()
+  const [rows, progressRows] = await Promise.all([
+    db
+      .select({
+        id: novel.id,
+        name: novel.name,
+        author: novel.author,
+        cover: novel.cover,
+        status: novel.status,
+        updatedAt: novel.updatedAt,
+        chapterCount: count(novelChapter.id),
+        wordCount: sql<number>`coalesce(sum(${novelChapter.wordCount}), 0)`,
+      })
+      .from(novel)
+      .leftJoin(novelChapter, eq(novelChapter.novelId, novel.id))
+      .groupBy(novel.id)
+      .orderBy(desc(novel.updatedAt), asc(novel.name)),
+    ownerId
+      ? db
+          .select({
+            novelId: novelReadingProgress.novelId,
+            chapterId: novelReadingProgress.chapterId,
+            chapterTitle: novelChapter.title,
+            scrollRatio: novelReadingProgress.scrollRatio,
+            updatedAt: novelReadingProgress.updatedAt,
+          })
+          .from(novelReadingProgress)
+          .innerJoin(
+            novelChapter,
+            and(
+              eq(novelChapter.id, novelReadingProgress.chapterId),
+              eq(novelChapter.novelId, novelReadingProgress.novelId),
+            ),
+          )
+          .where(eq(novelReadingProgress.userId, ownerId))
+      : Promise.resolve([]),
+  ])
+
+  const progressByNovel = new Map<string, NovelSummaryProgress>()
+  for (const row of progressRows) {
+    progressByNovel.set(row.novelId, {
+      chapterId: row.chapterId,
+      chapterTitle: row.chapterTitle,
+      scrollRatio: clampRatio(row.scrollRatio),
+      updatedAt: row.updatedAt.getTime(),
     })
-    .from(novel)
-    .leftJoin(novelChapter, eq(novelChapter.novelId, novel.id))
-    .groupBy(novel.id)
-    .orderBy(desc(novel.updatedAt), asc(novel.name))
+  }
+
   return rows.map((row) => ({
     ...row,
     updatedAt: row.updatedAt.getTime(),
     wordCount: Number(row.wordCount),
+    readingProgress: progressByNovel.get(row.id) ?? null,
   }))
 }
 
-export async function getNovel(id: string): Promise<NovelDetail | null> {
+export async function getNovel(id: string, ownerId?: string): Promise<NovelDetail | null> {
   const db = getDb()
   const found = (await db.select().from(novel).where(eq(novel.id, id)))[0]
   if (!found) {
     return null
   }
-  const [volumes, chapters] = await Promise.all([
+  const [volumes, chapters, progressRows] = await Promise.all([
     db
       .select({ id: novelVolume.id, name: novelVolume.name })
       .from(novelVolume)
@@ -104,6 +147,19 @@ export async function getNovel(id: string): Promise<NovelDetail | null> {
       .from(novelChapter)
       .where(eq(novelChapter.novelId, id))
       .orderBy(asc(novelChapter.sortOrder), asc(novelChapter.title)),
+    ownerId
+      ? db
+          .select({
+            chapterId: novelReadingProgress.chapterId,
+            scrollRatio: novelReadingProgress.scrollRatio,
+            blockIndex: novelReadingProgress.blockIndex,
+            updatedAt: novelReadingProgress.updatedAt,
+          })
+          .from(novelReadingProgress)
+          .where(
+            and(eq(novelReadingProgress.userId, ownerId), eq(novelReadingProgress.novelId, id)),
+          )
+      : Promise.resolve([]),
   ])
 
   const inGroup = (volumeId: string | null): ChapterSummary[] =>
@@ -117,13 +173,31 @@ export async function getNovel(id: string): Promise<NovelDetail | null> {
     chapters: inGroup(volume.id),
   }))
   // 阅读顺序里的序号要等整本书排好之后才能算
-  const positions = new Map(
-    readingOrder({ looseChapters, volumes: groups }).map((chapter, i) => [chapter.id, i + 1]),
-  )
+  const ordered = readingOrder({ looseChapters, volumes: groups })
+  const positions = new Map(ordered.map((chapter, i) => [chapter.id, i + 1]))
+  const chapterById = new Map(ordered.map((chapter) => [chapter.id, chapter]))
   const numbered = (chapter: ChapterSummary): ChapterSummary => ({
     ...chapter,
     index: positions.get(chapter.id) ?? 0,
   })
+
+  const progressRow = progressRows[0]
+  const matchedChapter = progressRow ? chapterById.get(progressRow.chapterId) : undefined
+  const matchedIndex = progressRow ? positions.get(progressRow.chapterId) : undefined
+  const readingProgress: ReadingProgress | null =
+    progressRow && matchedChapter && matchedIndex
+      ? {
+          chapterId: progressRow.chapterId,
+          chapterTitle: matchedChapter.title,
+          chapterIndex: matchedIndex,
+          scrollRatio: clampRatio(progressRow.scrollRatio),
+          blockIndex:
+            typeof progressRow.blockIndex === 'number' && progressRow.blockIndex >= 0
+              ? progressRow.blockIndex
+              : null,
+          updatedAt: progressRow.updatedAt.getTime(),
+        }
+      : null
 
   return {
     id: found.id,
@@ -138,7 +212,80 @@ export async function getNovel(id: string): Promise<NovelDetail | null> {
     wordCount: chapters.reduce((total, chapter) => total + chapter.wordCount, 0),
     volumes: groups.map((group) => ({ ...group, chapters: group.chapters.map(numbered) })),
     looseChapters: looseChapters.map(numbered),
+    readingProgress,
   }
+}
+
+export async function getReadingProgressChapterId(
+  ownerId: string,
+  novelId: string,
+): Promise<string | null> {
+  const row = (
+    await getDb()
+      .select({ chapterId: novelReadingProgress.chapterId })
+      .from(novelReadingProgress)
+      .innerJoin(
+        novelChapter,
+        and(
+          eq(novelChapter.id, novelReadingProgress.chapterId),
+          eq(novelChapter.novelId, novelReadingProgress.novelId),
+        ),
+      )
+      .where(
+        and(eq(novelReadingProgress.userId, ownerId), eq(novelReadingProgress.novelId, novelId)),
+      )
+  )[0]
+  return row?.chapterId ?? null
+}
+
+export async function saveReadingProgress(
+  ownerId: string,
+  input: {
+    novelId: string
+    chapterId: string
+    scrollRatio: number
+    blockIndex?: number | null
+  },
+): Promise<boolean> {
+  const db = getDb()
+  const ownsChapter = await exists(
+    db
+      .select({ id: novelChapter.id })
+      .from(novelChapter)
+      .where(and(eq(novelChapter.novelId, input.novelId), eq(novelChapter.id, input.chapterId))),
+  )
+  if (!ownsChapter) {
+    return false
+  }
+  const scrollRatio = clampRatio(input.scrollRatio)
+  const blockIndex =
+    typeof input.blockIndex === 'number' &&
+    Number.isInteger(input.blockIndex) &&
+    input.blockIndex >= 0
+      ? input.blockIndex
+      : null
+  const updatedAt = new Date()
+
+  await db
+    .insert(novelReadingProgress)
+    .values({
+      userId: ownerId,
+      novelId: input.novelId,
+      chapterId: input.chapterId,
+      scrollRatio,
+      blockIndex,
+      updatedAt,
+    })
+    .onConflictDoUpdate({
+      target: [novelReadingProgress.userId, novelReadingProgress.novelId],
+      set: {
+        chapterId: input.chapterId,
+        scrollRatio,
+        blockIndex,
+        updatedAt,
+      },
+    })
+  return true
 }
 
 export async function createNovel(data: NovelInput): Promise<string> {
@@ -185,6 +332,7 @@ export async function deleteNovel(id: string): Promise<boolean> {
   }
   // 不依赖外键级联：删得干净，也不受外键开关影响
   await db.batch([
+    db.delete(novelReadingProgress).where(eq(novelReadingProgress.novelId, id)),
     db.delete(novelChapter).where(eq(novelChapter.novelId, id)),
     db.delete(novelVolume).where(eq(novelVolume.novelId, id)),
     db.delete(novel).where(eq(novel.id, id)),
@@ -393,6 +541,11 @@ export async function deleteChapter(novelId: string, id: string): Promise<boolea
     return false
   }
   await db.batch([
+    db
+      .delete(novelReadingProgress)
+      .where(
+        and(eq(novelReadingProgress.novelId, novelId), eq(novelReadingProgress.chapterId, id)),
+      ),
     db.delete(novelChapter).where(eq(novelChapter.id, id)),
     db.update(novel).set({ updatedAt: new Date() }).where(eq(novel.id, novelId)),
   ])

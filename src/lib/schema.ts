@@ -5,6 +5,8 @@ import {
   foreignKey,
   index,
   integer,
+  primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -236,6 +238,28 @@ export const novelChapter = sqliteTable('novel_chapter', {
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 })
+
+export const novelReadingProgress = sqliteTable(
+  'novel_reading_progress',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    novelId: text('novel_id')
+      .notNull()
+      .references(() => novel.id, { onDelete: 'cascade' }),
+    chapterId: text('chapter_id')
+      .notNull()
+      .references(() => novelChapter.id, { onDelete: 'cascade' }),
+    scrollRatio: real('scroll_ratio').notNull().default(0),
+    blockIndex: integer('block_index'),
+    updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.novelId] }),
+    index('novel_reading_progress_user_updated_idx').on(table.userId, table.updatedAt),
+  ],
+)
 
 export const rssFeed = sqliteTable(
   'rss_feed',

@@ -1,4 +1,4 @@
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowDownUp,
   ArrowLeft,
@@ -266,9 +266,96 @@ function parseBookmarks(raw: string | null): ReaderBookmark[] {
   }
 }
 
+type LocalScrollState = {
+  chapterId: string
+  ratio: number
+  blockIndex: number | null
+  updatedAt: number
+}
+
+function parseLocalScroll(raw: string | null): LocalScrollState | null {
+  if (!raw) {
+    return null
+  }
+  try {
+    const parsed = JSON.parse(raw) as {
+      chapterId?: unknown
+      ratio?: unknown
+      blockIndex?: unknown
+      updatedAt?: unknown
+    }
+    if (typeof parsed.chapterId !== 'string' || typeof parsed.ratio !== 'number') {
+      return null
+    }
+    return {
+      chapterId: parsed.chapterId,
+      ratio: Math.min(1, Math.max(0, parsed.ratio)),
+      blockIndex:
+        typeof parsed.blockIndex === 'number' &&
+        Number.isInteger(parsed.blockIndex) &&
+        parsed.blockIndex >= 0
+          ? parsed.blockIndex
+          : null,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function findVisibleBlockIndex(article: HTMLElement | null): number | null {
+  if (!article) {
+    return null
+  }
+  const children = article.children
+  if (children.length === 0) {
+    return null
+  }
+  if (window.scrollY < 48) {
+    return 0
+  }
+  const anchorY = 80
+  for (let i = 0; i < children.length; i++) {
+    const rect = children[i].getBoundingClientRect()
+    if (rect.bottom > anchorY) {
+      return i
+    }
+  }
+  return children.length - 1
+}
+
+function progressSignature(
+  chapterId: string,
+  scrollRatio: number,
+  blockIndex: number | null,
+): string {
+  return `${chapterId}:${Math.round(scrollRatio * 1000)}:${blockIndex ?? -1}`
+}
+
+async function postReadingProgress(payload: {
+  novelId: string
+  chapterId: string
+  scrollRatio: number
+  blockIndex: number | null
+}): Promise<boolean> {
+  try {
+    const response = await fetch('/api/novel-progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    })
+    return response.ok
+  } catch {
+    // 网络抖动时返回 false，保留未同步状态以便后续重试
+    return false
+  }
+}
+
 export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: ChapterContent }) {
   const navigate = useNavigate()
   const router = useRouter()
+  const canGoBack = useCanGoBack()
 
   const [tocOpen, setTocOpen] = useState(false)
   const [tocTab, setTocTab] = useState<'toc' | 'bookmarks'>('toc')
@@ -290,9 +377,27 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
 
   const activeTocItemRef = useRef<HTMLAnchorElement>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const articleRef = useRef<HTMLElement>(null)
   const lastScrollYRef = useRef(0)
   const pendingScrollRatioRef = useRef<number | null>(null)
   const scrollSaveTimerRef = useRef<number | null>(null)
+  const cloudSyncTimerRef = useRef<number | null>(null)
+  const restoringRef = useRef(false)
+  const latestProgressRef = useRef<{
+    novelId: string
+    chapterId: string
+    scrollRatio: number
+    blockIndex: number | null
+  } | null>(null)
+  const lastSyncedSigRef = useRef<string | null>(
+    detail.readingProgress
+      ? progressSignature(
+          detail.readingProgress.chapterId,
+          detail.readingProgress.scrollRatio,
+          detail.readingProgress.blockIndex,
+        )
+      : null,
+  )
 
   const orderedChapters = useMemo(() => readingOrder(detail), [detail])
   const prevChapter = useMemo(
@@ -334,42 +439,177 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     }
   }, [router, detail.id, chapter.nextId, chapter.prevId])
 
-  // 章节变化时记录当前阅读进度，并恢复同一章节的上次精确阅读位置（或跳转到书签位置）
+  const flushCloudProgress = useCallback(async () => {
+    if (cloudSyncTimerRef.current != null) {
+      window.clearTimeout(cloudSyncTimerRef.current)
+      cloudSyncTimerRef.current = null
+    }
+    const payload = latestProgressRef.current
+    if (!payload) {
+      return
+    }
+    const sig = progressSignature(payload.chapterId, payload.scrollRatio, payload.blockIndex)
+    if (sig === lastSyncedSigRef.current) {
+      return
+    }
+    const ok = await postReadingProgress(payload)
+    if (ok) {
+      lastSyncedSigRef.current = sig
+    }
+  }, [])
+
+  // 章节变化时恢复上次阅读位置（优先云端与本地较新者，并用块索引抵抗插图懒加载偏移）并同步进度
   useEffect(() => {
     localStorage.setItem(`novel:last:${detail.id}`, chapter.chapter.id)
 
-    let targetRatio: number | null = pendingScrollRatioRef.current
+    const explicitRatio = pendingScrollRatioRef.current
     pendingScrollRatioRef.current = null
 
-    if (targetRatio == null) {
-      try {
-        const raw = localStorage.getItem(scrollStorageKey(detail.id))
-        if (raw) {
-          const saved = JSON.parse(raw) as { chapterId?: string; ratio?: number }
-          if (saved.chapterId === chapter.chapter.id && typeof saved.ratio === 'number') {
-            targetRatio = saved.ratio
-          }
-        }
-      } catch {
-        // 忽略无效数据
+    let targetRatio = 0
+    let targetBlockIndex: number | null = 0
+
+    if (explicitRatio != null) {
+      targetRatio = explicitRatio
+      targetBlockIndex = explicitRatio > 0 ? null : 0
+    } else {
+      const local = parseLocalScroll(localStorage.getItem(scrollStorageKey(detail.id)))
+      const cloud = detail.readingProgress
+      const localIsNewerThanCloud = Boolean(local && cloud && local.updatedAt > cloud.updatedAt)
+      const localMatch = local?.chapterId === chapter.chapter.id ? local : null
+      const cloudMatch =
+        !localIsNewerThanCloud && cloud?.chapterId === chapter.chapter.id ? cloud : null
+
+      if (cloudMatch && localMatch) {
+        targetRatio = cloudMatch.scrollRatio
+        targetBlockIndex = cloudMatch.blockIndex
+      } else if (cloudMatch) {
+        targetRatio = cloudMatch.scrollRatio
+        targetBlockIndex = cloudMatch.blockIndex
+      } else if (localMatch) {
+        targetRatio = localMatch.ratio
+        targetBlockIndex = localMatch.blockIndex
       }
     }
 
-    if (targetRatio != null && targetRatio > 0.03 && targetRatio < 0.98) {
-      const ratio = targetRatio
-      requestAnimationFrame(() => {
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-        if (maxScroll > 0) {
-          window.scrollTo({ top: Math.round(maxScroll * ratio), behavior: 'instant' })
+    const shouldRestore =
+      (targetBlockIndex != null && targetBlockIndex > 0) ||
+      (targetRatio > 0.02 && targetRatio < 0.99)
+
+    restoringRef.current = shouldRestore
+    latestProgressRef.current = {
+      novelId: detail.id,
+      chapterId: chapter.chapter.id,
+      scrollRatio: shouldRestore ? targetRatio : 0,
+      blockIndex: shouldRestore ? targetBlockIndex : 0,
+    }
+
+    localStorage.setItem(
+      scrollStorageKey(detail.id),
+      JSON.stringify({
+        chapterId: chapter.chapter.id,
+        ratio: shouldRestore ? targetRatio : 0,
+        blockIndex: shouldRestore ? targetBlockIndex : 0,
+        updatedAt: Date.now(),
+      }),
+    )
+
+    // 切换到新章节或显式跳转时立刻写一次云端记录，短章节不滚动也不会丢
+    if (detail.readingProgress?.chapterId !== chapter.chapter.id || explicitRatio != null) {
+      void flushCloudProgress()
+    }
+
+    let rafId: number | null = null
+    let restoreReleaseRafId: number | null = null
+    let settleTimer: number | null = null
+    let imageWatchTimer: number | null = null
+    let userInteracted = false
+
+    const applyRestore = () => {
+      restoringRef.current = true
+      if (targetBlockIndex != null && targetBlockIndex > 0) {
+        const blockEl = articleRef.current?.querySelector<HTMLElement>(
+          `[data-block-index="${targetBlockIndex}"]`,
+        )
+        if (blockEl) {
+          const top = Math.max(
+            0,
+            Math.round(blockEl.getBoundingClientRect().top + window.scrollY - 72),
+          )
+          window.scrollTo({ top, behavior: 'instant' })
+          lastScrollYRef.current = top
+          return
         }
+      }
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      if (maxScroll > 0 && targetRatio > 0.02) {
+        const top = Math.round(maxScroll * targetRatio)
+        window.scrollTo({ top, behavior: 'instant' })
+        lastScrollYRef.current = top
+      }
+    }
+
+    const articleEl = articleRef.current
+    const onUserInteract = () => {
+      userInteracted = true
+      restoringRef.current = false
+    }
+    const onImageLoad = (event: Event) => {
+      if (userInteracted || !(event.target instanceof HTMLImageElement)) {
+        return
+      }
+      applyRestore()
+      if (restoreReleaseRafId != null) {
+        cancelAnimationFrame(restoreReleaseRafId)
+      }
+      restoreReleaseRafId = requestAnimationFrame(() => {
+        restoringRef.current = false
       })
+    }
+
+    if (shouldRestore) {
+      rafId = requestAnimationFrame(() => {
+        applyRestore()
+        settleTimer = window.setTimeout(() => {
+          restoringRef.current = false
+        }, 180)
+      })
+      if (articleEl) {
+        articleEl.addEventListener('load', onImageLoad, true)
+        window.addEventListener('wheel', onUserInteract, { passive: true, once: true })
+        window.addEventListener('touchstart', onUserInteract, { passive: true, once: true })
+        window.addEventListener('keydown', onUserInteract, { passive: true, once: true })
+        imageWatchTimer = window.setTimeout(() => {
+          articleEl.removeEventListener('load', onImageLoad, true)
+        }, 1800)
+      }
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' })
+      lastScrollYRef.current = 0
+      restoringRef.current = false
     }
-    lastScrollYRef.current = 0
-  }, [detail.id, chapter.chapter.id])
 
-  // 实时更新顶部进度条、自动隐藏顶栏与节流保存章节内滚动位置
+    return () => {
+      if (rafId != null) {
+        cancelAnimationFrame(rafId)
+      }
+      if (restoreReleaseRafId != null) {
+        cancelAnimationFrame(restoreReleaseRafId)
+      }
+      if (settleTimer != null) {
+        window.clearTimeout(settleTimer)
+      }
+      if (imageWatchTimer != null) {
+        window.clearTimeout(imageWatchTimer)
+      }
+      articleEl?.removeEventListener('load', onImageLoad, true)
+      window.removeEventListener('wheel', onUserInteract)
+      window.removeEventListener('touchstart', onUserInteract)
+      window.removeEventListener('keydown', onUserInteract)
+    }
+  }, [detail.id, detail.readingProgress, chapter.chapter.id, flushCloudProgress])
+
+  // 实时更新顶部进度条、自动隐藏顶栏与节流保存章节内滚动位置（本地 + 云端）
+  // 翻章时仅清理旧章防抖定时器，避免旧章请求与新章同步发生并发覆盖
   useEffect(() => {
     function onScroll() {
       const scrollTop = window.scrollY
@@ -389,15 +629,39 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       }
       lastScrollYRef.current = scrollTop
 
+      if (restoringRef.current) {
+        return
+      }
+
+      const blockIndex = findVisibleBlockIndex(articleRef.current)
+      latestProgressRef.current = {
+        novelId: detail.id,
+        chapterId: chapter.chapter.id,
+        scrollRatio: ratio,
+        blockIndex,
+      }
+
       if (scrollSaveTimerRef.current != null) {
         window.clearTimeout(scrollSaveTimerRef.current)
       }
       scrollSaveTimerRef.current = window.setTimeout(() => {
         localStorage.setItem(
           scrollStorageKey(detail.id),
-          JSON.stringify({ chapterId: chapter.chapter.id, ratio }),
+          JSON.stringify({
+            chapterId: chapter.chapter.id,
+            ratio,
+            blockIndex,
+            updatedAt: Date.now(),
+          }),
         )
       }, 280)
+
+      if (cloudSyncTimerRef.current != null) {
+        window.clearTimeout(cloudSyncTimerRef.current)
+      }
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        void flushCloudProgress()
+      }, 1200)
     }
 
     onScroll()
@@ -406,9 +670,35 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       window.removeEventListener('scroll', onScroll)
       if (scrollSaveTimerRef.current != null) {
         window.clearTimeout(scrollSaveTimerRef.current)
+        scrollSaveTimerRef.current = null
+      }
+      if (cloudSyncTimerRef.current != null) {
+        window.clearTimeout(cloudSyncTimerRef.current)
+        cloudSyncTimerRef.current = null
       }
     }
-  }, [detail.id, chapter.chapter.id])
+  }, [detail.id, chapter.chapter.id, flushCloudProgress])
+
+  // 切后台、关页或离开阅读器时兜底刷新最新阅读进度
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') {
+        void flushCloudProgress()
+      }
+    }
+
+    function onPageHide() {
+      void flushCloudProgress()
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', onPageHide)
+      void flushCloudProgress()
+    }
+  }, [flushCloudProgress])
 
   // 监听全屏状态变化
   useEffect(() => {
@@ -520,6 +810,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       void navigate({
         to: '/read/$novelId/$chapterId',
         params: { novelId: detail.id, chapterId: item.chapterId },
+        replace: true,
       })
     },
     [chapter.chapter.id, detail.id, navigate],
@@ -590,6 +881,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
         void navigate({
           to: '/read/$novelId/$chapterId',
           params: { novelId: detail.id, chapterId: target },
+          replace: true,
         })
       }
     }
@@ -676,6 +968,15 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     }))
   }, [detail.volumes, normalizedTocQuery, tocReversed])
 
+  const handleBack = useCallback(async () => {
+    await flushCloudProgress()
+    if (canGoBack) {
+      router.history.back()
+      return
+    }
+    await navigate({ to: '/novels/$novelId', params: { novelId: detail.id } })
+  }, [flushCloudProgress, canGoBack, router, navigate, detail.id])
+
   const handleChapterNavClick = () => {
     pendingScrollRatioRef.current = 0
   }
@@ -720,7 +1021,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
             variant='ghost'
             size='sm'
             className='shrink-0 text-current hover:bg-current/10 hover:text-current'
-            render={<Link to='/novels/$novelId' params={{ novelId: detail.id }} />}
+            onClick={() => void handleBack()}
           >
             <ArrowLeft />
             <span className='hidden sm:inline'>返回</span>
@@ -842,6 +1143,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
 
           {/* 正文排版区：清洗段落 + 首行缩进 + 行距/段距精确控制 */}
           <article
+            ref={articleRef}
             className={cn(
               'mt-8 min-h-[55vh] text-justify tracking-[0.025em] break-words transition-all duration-200',
               prefs.fontFamily === 'serif' ? 'font-serif' : 'font-sans',
@@ -858,6 +1160,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
                 block.kind === 'image' ? (
                   <figure
                     key={`${chapter.chapter.id}-${idx}`}
+                    data-block-index={idx}
                     className='my-6 flex flex-col items-center gap-2'
                   >
                     <button
@@ -883,15 +1186,17 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
                     ) : null}
                   </figure>
                 ) : block.kind === 'code' ? (
-                  <ReaderCodeBlock
-                    key={`${chapter.chapter.id}-${idx}`}
-                    code={block.code}
-                    language={block.language}
-                    dark={themeStyle.isDark}
-                  />
+                  <div key={`${chapter.chapter.id}-${idx}`} data-block-index={idx}>
+                    <ReaderCodeBlock
+                      code={block.code}
+                      language={block.language}
+                      dark={themeStyle.isDark}
+                    />
+                  </div>
                 ) : (
                   <p
                     key={`${chapter.chapter.id}-${idx}`}
+                    data-block-index={idx}
                     className={cn(prefs.firstLineIndent && 'indent-[2em]')}
                   >
                     {block.text}
@@ -920,6 +1225,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
               <Link
                 to='/read/$novelId/$chapterId'
                 params={{ novelId: detail.id, chapterId: prevChapter.id }}
+                replace
                 onClick={handleChapterNavClick}
                 className={cn(
                   'group flex items-center gap-3 rounded-xl border p-4 transition-all duration-200',
@@ -951,6 +1257,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
               <Link
                 to='/read/$novelId/$chapterId'
                 params={{ novelId: detail.id, chapterId: nextChapter.id }}
+                replace
                 onClick={handleChapterNavClick}
                 className={cn(
                   'group flex items-center justify-between gap-3 rounded-xl border p-4 text-right transition-all duration-200',
@@ -1091,6 +1398,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
           <Link
             to='/read/$novelId/$chapterId'
             params={{ novelId: detail.id, chapterId: chapter.prevId }}
+            replace
             onClick={handleChapterNavClick}
             aria-label='上一章'
             className='flex size-9 items-center justify-center rounded-xl hover:bg-current/10'
@@ -1148,6 +1456,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
           <Link
             to='/read/$novelId/$chapterId'
             params={{ novelId: detail.id, chapterId: chapter.nextId }}
+            replace
             onClick={handleChapterNavClick}
             aria-label='下一章'
             className='flex size-9 items-center justify-center rounded-xl hover:bg-current/10'
@@ -1648,6 +1957,7 @@ function ChapterList({
               ref={isCurrent ? activeRef : undefined}
               to='/read/$novelId/$chapterId'
               params={{ novelId, chapterId: item.id }}
+              replace
               onClick={onPick}
               aria-current={isCurrent ? 'page' : undefined}
               className={cn(

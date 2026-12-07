@@ -186,6 +186,23 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
                   {detail.intro}
                 </p>
               ) : null}
+
+              {detail.readingProgress ? (
+                <Link
+                  to='/read/$novelId/$chapterId'
+                  params={{ novelId: detail.id, chapterId: detail.readingProgress.chapterId }}
+                  className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand/25 bg-brand/8 px-2.5 py-1 text-xs text-brand transition-colors hover:bg-brand/15'
+                >
+                  <BookOpen className='size-3.5 shrink-0' />
+                  <span className='truncate'>
+                    上次读到：第 {detail.readingProgress.chapterIndex} 章《
+                    {detail.readingProgress.chapterTitle}》
+                    {Math.round(detail.readingProgress.scrollRatio * 100) > 0
+                      ? ` · ${Math.round(detail.readingProgress.scrollRatio * 100)}%`
+                      : ''}
+                  </span>
+                </Link>
+              ) : null}
             </div>
 
             <div className='flex flex-wrap items-center gap-2 pt-1'>
@@ -193,10 +210,22 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
                 <Button
                   size='sm'
                   className='bg-brand text-brand-foreground shadow-md shadow-brand/25 hover:bg-brand/90'
-                  render={<Link to='/read/$novelId' params={{ novelId: detail.id }} />}
+                  render={
+                    detail.readingProgress ? (
+                      <Link
+                        to='/read/$novelId/$chapterId'
+                        params={{
+                          novelId: detail.id,
+                          chapterId: detail.readingProgress.chapterId,
+                        }}
+                      />
+                    ) : (
+                      <Link to='/read/$novelId' params={{ novelId: detail.id }} />
+                    )
+                  }
                 >
                   <BookOpen />
-                  开始阅读
+                  {detail.readingProgress ? '继续阅读' : '开始阅读'}
                 </Button>
               ) : null}
               <Button size='sm' variant='outline' onClick={() => setEditing(true)}>
@@ -313,6 +342,7 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
             title='未分卷'
             subtitle={`${filteredLoose.length} 章 · ${formatWords(totalWords(filteredLoose))} 字`}
             chapters={filteredLoose}
+            lastReadChapterId={detail.readingProgress?.chapterId ?? null}
             busyId={busy}
             onAddChapter={() => openNewChapter()}
             onMove={(chapterId, direction) =>
@@ -331,6 +361,7 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
             title={volume.name}
             subtitle={`${volume.chapters.length} 章 · ${formatWords(totalWords(volume.chapters))} 字`}
             chapters={volume.chapters}
+            lastReadChapterId={detail.readingProgress?.chapterId ?? null}
             busyId={busy}
             onAddChapter={() => openNewChapter(volume.id)}
             onMove={(chapterId, direction) =>

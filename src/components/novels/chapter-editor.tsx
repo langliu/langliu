@@ -1,8 +1,9 @@
 import { Link, useBlocker, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { ArrowLeft, ImagePlus, Loader2, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
+import { ChapterContentEditor } from '~/components/novels/chapter-content-editor'
 import { ConfirmDialog } from '~/components/novels/confirm-dialog'
 import {
   AlertDialog,
@@ -24,14 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select'
-import { Textarea } from '~/components/ui/textarea'
 import { toast } from '~/components/ui/toast'
-import {
-  countNovelImages,
-  formatNovelImageMarkdown,
-  NOVEL_IMAGE_ACCEPT,
-  NOVEL_IMAGE_MAX_BYTES,
-} from '~/lib/novel-image'
+import { countNovelImages, NOVEL_IMAGE_MAX_BYTES } from '~/lib/novel-image'
 import { countWords, formatWords, type NovelDetail } from '~/lib/novel-utils'
 import { deleteChapter, saveChapter, uploadNovelImage } from '~/lib/novels'
 
@@ -68,8 +63,6 @@ export function ChapterEditor({
   // 保存或删除成功后是我们自己要离开，这时候不该再弹未保存的提示
   const leaving = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const imageInputRef = useRef<HTMLInputElement>(null)
 
   const words = countWords(content)
   const imageCount = countNovelImages(content)
@@ -135,10 +128,10 @@ export function ChapterEditor({
     void submitForm()
   }
 
-  async function onPickImage(file: File) {
+  async function onUploadImage(file: File): Promise<string | null> {
     if (file.size > NOVEL_IMAGE_MAX_BYTES) {
       setError('单张插图最大 10MB')
-      return
+      return null
     }
     setError(null)
     setUploadingImage(true)
@@ -146,22 +139,13 @@ export function ChapterEditor({
       const data = new FormData()
       data.append('file', file)
       const { url } = await uploadImage({ data })
-      const markdown = formatNovelImageMarkdown(url)
-      const el = textareaRef.current
-      const start = el?.selectionStart ?? content.length
-      const end = el?.selectionEnd ?? content.length
-      const prefix = start > 0 && content[start - 1] !== '\n' ? '\n' : ''
-      const suffix = end < content.length && content[end] !== '\n' ? '\n' : ''
-      const inserted = `${prefix}${markdown}${suffix}`
-      setContent((current) => `${current.slice(0, start)}${inserted}${current.slice(end)}`)
       toast.add({ title: '插图已插入正文', type: 'success' })
+      return url
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '插图上传失败')
+      return null
     } finally {
       setUploadingImage(false)
-      if (imageInputRef.current) {
-        imageInputRef.current.value = ''
-      }
     }
   }
 
@@ -187,54 +171,84 @@ export function ChapterEditor({
   ])
 
   return (
-    <div className='animate-enter mx-auto w-full max-w-3xl flex-1 space-y-5 p-4 md:p-6'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <Link
-          to='/novels/$novelId'
-          params={{ novelId: detail.id }}
-          className='inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground'
-        >
-          <ArrowLeft className='size-4' />
-          返回《{detail.name}》
-        </Link>
-        {dirty ? (
-          <span className='animate-fade inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-400'>
-            <span className='size-1.5 animate-pulse rounded-full bg-amber-400' />
-            未保存更改
-          </span>
-        ) : null}
-      </div>
+    <div className='animate-enter flex min-h-0 w-full flex-1 flex-col'>
+      <form ref={formRef} className='flex min-h-0 flex-1 flex-col' onSubmit={onSubmit}>
+        <div className='flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-background/40 px-4 py-2.5 md:px-6'>
+          <div className='flex min-w-0 items-center gap-2.5'>
+            <Link
+              to='/novels/$novelId'
+              params={{ novelId: detail.id }}
+              className='inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground'
+            >
+              <ArrowLeft className='size-4' />
+              <span className='hidden sm:inline'>返回《{detail.name}》</span>
+              <span className='sm:hidden'>返回</span>
+            </Link>
+            <span aria-hidden='true' className='h-4 w-px bg-border/70' />
+            <h2 className='truncate text-sm font-semibold tracking-tight'>
+              {chapter ? '编辑章节' : '新增章节'}
+            </h2>
+            {dirty ? (
+              <span className='animate-fade inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-400'>
+                <span className='size-1.5 animate-pulse rounded-full bg-amber-400' />
+                未保存
+              </span>
+            ) : null}
+          </div>
 
-      <div className='flex items-baseline justify-between gap-2'>
-        <h2 className='text-xl font-bold tracking-tight'>{chapter ? '编辑章节' : '新增章节'}</h2>
-        <span className='hidden text-xs text-muted-foreground sm:inline'>按 ⌘S 快捷保存</span>
-      </div>
+          <div className='flex shrink-0 items-center gap-2'>
+            <span className='hidden text-xs text-muted-foreground tabular-nums md:inline'>
+              共 {formatWords(words)} 字{imageCount > 0 ? ` · ${imageCount} 张插图` : ''} · 约{' '}
+              {readMinutes} 分钟阅读
+            </span>
+            {chapter ? (
+              <Button
+                type='button'
+                size='sm'
+                variant='ghost'
+                className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                onClick={() => setConfirmingDelete(true)}
+              >
+                <Trash2 />
+                <span className='hidden sm:inline'>删除章节</span>
+              </Button>
+            ) : null}
+            <Button
+              type='submit'
+              size='sm'
+              disabled={pending || uploadingImage}
+              title='保存章节 (⌘S)'
+              className='bg-brand text-brand-foreground shadow-sm shadow-brand/25 hover:bg-brand/90'
+            >
+              {pending ? <Loader2 className='animate-spin' /> : <Save />}
+              {pending ? '保存中…' : '保存章节'}
+            </Button>
+          </div>
+        </div>
 
-      <form
-        ref={formRef}
-        className='card-surface space-y-5 rounded-2xl border border-border/70 p-4 md:p-6'
-        onSubmit={onSubmit}
-      >
-        <div className='grid gap-4 sm:grid-cols-[1fr_15rem]'>
-          <div className='space-y-2'>
-            <Label htmlFor='chapter-title'>标题</Label>
+        <div className='grid shrink-0 gap-3 border-b border-border/60 bg-background/25 px-4 py-3 sm:grid-cols-[1fr_15rem] md:px-6'>
+          <div className='flex items-center gap-2.5'>
+            <Label htmlFor='chapter-title' className='shrink-0 text-xs text-muted-foreground'>
+              标题
+            </Label>
             <Input
               id='chapter-title'
               required
               maxLength={200}
               placeholder='例如：第一章 初入江湖'
+              className='h-9 bg-background/60 text-sm font-medium'
               value={title}
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
-          <div className='space-y-2'>
-            <Label>所属分卷</Label>
+          <div className='flex items-center gap-2.5'>
+            <Label className='shrink-0 text-xs text-muted-foreground'>分卷</Label>
             <Select<string>
               value={volumeId}
               onValueChange={(value) => value && setVolumeId(value)}
               items={volumeItems}
             >
-              <SelectTrigger className='w-full'>
+              <SelectTrigger className='h-9 w-full bg-background/60'>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -249,74 +263,19 @@ export function ChapterEditor({
           </div>
         </div>
 
-        <div className='space-y-2'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <div className='flex items-center gap-2'>
-              <Label htmlFor='chapter-content'>正文</Label>
-              <input
-                ref={imageInputRef}
-                type='file'
-                accept={NOVEL_IMAGE_ACCEPT}
-                className='hidden'
-                disabled={pending || uploadingImage}
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) {
-                    void onPickImage(file)
-                  }
-                }}
-              />
-              <Button
-                type='button'
-                size='xs'
-                variant='outline'
-                disabled={pending || uploadingImage}
-                onClick={() => imageInputRef.current?.click()}
-              >
-                {uploadingImage ? <Loader2 className='animate-spin' /> : <ImagePlus />}
-                {uploadingImage ? '上传中…' : '插入插图'}
-              </Button>
-            </div>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              共 {formatWords(words)} 字{imageCount > 0 ? ` · ${imageCount} 张插图` : ''} · 约{' '}
-              {readMinutes} 分钟阅读
-            </span>
+        {error ? (
+          <div className='shrink-0 border-b border-destructive/25 bg-destructive/10 px-4 py-2 text-sm text-destructive md:px-6'>
+            {error}
           </div>
-          <Textarea
-            ref={textareaRef}
-            id='chapter-content'
-            placeholder='开始书写正文内容…'
-            className='field-sizing-fixed min-h-[58vh] resize-y rounded-xl bg-background/50 p-4 text-[15px] leading-8'
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-          />
-        </div>
+        ) : null}
 
-        {error ? <p className='text-sm text-destructive'>{error}</p> : null}
-
-        <div className='flex items-center justify-between border-t border-border/60 pt-4'>
-          {chapter ? (
-            <Button
-              type='button'
-              variant='ghost'
-              className='text-destructive hover:bg-destructive/10 hover:text-destructive'
-              onClick={() => setConfirmingDelete(true)}
-            >
-              <Trash2 />
-              删除章节
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Button
-            type='submit'
-            disabled={pending || uploadingImage}
-            className='bg-brand text-brand-foreground shadow-sm shadow-brand/25 hover:bg-brand/90'
-          >
-            {pending ? <Loader2 className='animate-spin' /> : <Save />}
-            {pending ? '保存中…' : '保存章节'}
-          </Button>
-        </div>
+        <ChapterContentEditor
+          value={content}
+          onChange={setContent}
+          onUploadImage={onUploadImage}
+          disabled={pending}
+          uploadingImage={uploadingImage}
+        />
       </form>
 
       <ConfirmDialog
