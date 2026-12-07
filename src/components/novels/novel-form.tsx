@@ -1,6 +1,6 @@
 import { useServerFn } from '@tanstack/react-start'
 import { Loader2 } from 'lucide-react'
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -68,29 +68,30 @@ export function NovelForm({
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [coverInputKey, setCoverInputKey] = useState(0)
   const coverInput = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!open) {
-      return
+  const resetKey = open ? (novel?.id ?? 'new') : null
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null)
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey)
+    if (open) {
+      setError(null)
+      setCoverFile(null)
+      setCoverInputKey((k) => k + 1)
+      setDraft(
+        novel
+          ? {
+              name: novel.name,
+              author: novel.author ?? '',
+              cover: novel.cover ?? '',
+              status: novel.status,
+              intro: novel.intro ?? '',
+            }
+          : empty,
+      )
     }
-    setError(null)
-    setCoverFile(null)
-    if (coverInput.current) {
-      coverInput.current.value = ''
-    }
-    setDraft(
-      novel
-        ? {
-            name: novel.name,
-            author: novel.author ?? '',
-            cover: novel.cover ?? '',
-            status: novel.status,
-            intro: novel.intro ?? '',
-          }
-        : empty,
-    )
-  }, [open, novel])
+  }
 
   function clearCoverFile() {
     setCoverFile(null)
@@ -241,6 +242,7 @@ export function NovelForm({
               </Button>
             </div>
             <input
+              key={coverInputKey}
               ref={coverInput}
               id='novel-cover-file'
               type='file'

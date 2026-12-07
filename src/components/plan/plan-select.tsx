@@ -30,13 +30,6 @@ export const statusColors: Record<TaskStatus, string> = {
   done: 'text-emerald-400',
 }
 
-export const statusTintBg: Record<TaskStatus, string> = {
-  backlog: 'bg-muted/60 text-muted-foreground border-border/60',
-  todo: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
-  in_progress: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  done: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-}
-
 export const statusColumnAccent: Record<TaskStatus, string> = {
   backlog: 'from-zinc-400/20',
   todo: 'from-sky-400/25',
@@ -58,14 +51,6 @@ export const priorityColors: Record<TaskPriority, string> = {
   medium: 'text-sky-400',
   high: 'text-amber-400',
   urgent: 'text-red-400',
-}
-
-export const priorityTintBg: Record<TaskPriority, string> = {
-  none: 'bg-muted/40 text-muted-foreground border-border/60',
-  low: 'bg-muted/50 text-muted-foreground border-border/60',
-  medium: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
-  high: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  urgent: 'bg-red-500/10 text-red-400 border-red-500/25',
 }
 
 export const priorityRank: Record<TaskPriority, number> = {

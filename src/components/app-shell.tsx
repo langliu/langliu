@@ -201,23 +201,31 @@ function AppSidebar({
         : onRss
           ? 'rss'
           : 'nav'
+  const normalizedHash = hash.replace(/^#/, '')
+  const [prevRouteApp, setPrevRouteApp] = useState<AppKey>(routeApp)
   const [selectedApp, setSelectedApp] = useState<AppKey>(routeApp)
-  const [liveHash, setLiveHash] = useState(() => hash.replace(/^#/, ''))
+  const [prevHash, setPrevHash] = useState(normalizedHash)
+  const [liveHash, setLiveHash] = useState(normalizedHash)
 
   // 路由切换（如浏览器前进/后退或站内跳转）时，一级栏同步到当前应用
-  useEffect(() => {
+  if (prevRouteApp !== routeApp) {
+    setPrevRouteApp(routeApp)
     setSelectedApp(routeApp)
-  }, [routeApp])
+  }
+
+  if (prevHash !== normalizedHash) {
+    setPrevHash(normalizedHash)
+    setLiveHash(normalizedHash)
+  }
 
   // 监听页内锚点变化（/video 分类跳转走原生 <a> 锚点，需要监听 hashchange 实时同步高亮）
   useEffect(() => {
-    setLiveHash(hash.replace(/^#/, ''))
     function onHashChange() {
       setLiveHash(window.location.hash.replace(/^#/, ''))
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [hash])
+  }, [])
 
   const visibleApps = email ? APP_ITEMS : APP_ITEMS.filter((item) => !item.authOnly)
   const search = new URLSearchParams(searchStr)

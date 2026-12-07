@@ -1,4 +1,4 @@
-import { createMiddleware, createServerFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start'
 import { and, asc, desc, eq, getTableColumns, inArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -17,20 +17,10 @@ import {
   planTaskRelation,
   planTaskSequence,
 } from './schema'
-
-const planAccess = createMiddleware({ type: 'function' }).server(async ({ next }) => {
-  const [{ getRequestHeaders }, { getAuth }, { getDb }] = await Promise.all([
-    import('@tanstack/react-start/server'),
-    import('./auth'),
-    import('./db'),
-  ])
-  const session = await getAuth().api.getSession({ headers: getRequestHeaders() })
-  if (!session) throw new Error('请先登录')
-  return next({ context: { ownerId: session.user.id, db: getDb() } })
-})
+import { authMiddleware } from './session'
 
 export const uploadPlanImage = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator((data: FormData) => {
     const file = data instanceof FormData ? data.get('file') : null
     if (!(file instanceof File) || !file.size || file.size > planImageMaxBytes) {
@@ -68,7 +58,7 @@ function assertFound(rows: { id: string }[]) {
 }
 
 export const listPlan = createServerFn({ method: 'GET' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .handler(async ({ context: { db, ownerId } }) => {
     const { ownerId: ownerColumn, ...projectFields } = getTableColumns(planProject)
     const { createdAt, ...taskFields } = getTableColumns(planTask)
@@ -119,7 +109,7 @@ export const listPlan = createServerFn({ method: 'GET' })
   })
 
 export const saveProject = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(z.object({ id: id.optional(), name: z.string().trim().min(1).max(100), description }))
   .handler(async ({ data: { id, ...fields }, context: { db, ownerId } }) => {
     if (id) {
@@ -138,7 +128,7 @@ export const saveProject = createServerFn({ method: 'POST' })
   })
 
 export const saveTask = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       id: id.optional(),
@@ -286,7 +276,7 @@ export const saveTask = createServerFn({ method: 'POST' })
   )
 
 export const setTaskStatus = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(idInput.extend({ status }))
   .handler(async ({ data, context: { db, ownerId } }) => {
     assertFound(
@@ -302,7 +292,7 @@ export const setTaskStatus = createServerFn({ method: 'POST' })
 
 /** 局部更新任务属性（用于详情抽屉内的行内快速编辑，避免覆盖其它字段）。 */
 export const patchTask = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(
     idInput.extend({
       status: status.optional(),
@@ -326,7 +316,7 @@ export const patchTask = createServerFn({ method: 'POST' })
   })
 
 export const deleteTask = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(idInput)
   .handler(async ({ data, context: { db, ownerId } }) => {
     assertFound(
@@ -340,7 +330,7 @@ export const deleteTask = createServerFn({ method: 'POST' })
   })
 
 export const deleteProject = createServerFn({ method: 'POST' })
-  .middleware([planAccess])
+  .middleware([authMiddleware])
   .validator(idInput)
   .handler(async ({ data, context: { db, ownerId } }) => {
     assertFound(

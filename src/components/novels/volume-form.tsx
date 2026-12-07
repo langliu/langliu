@@ -1,6 +1,6 @@
 import { useServerFn } from '@tanstack/react-start'
 import { Loader2 } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -35,13 +35,15 @@ export function VolumeForm({
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  useEffect(() => {
-    if (!open) {
-      return
+  const resetKey = open ? (volume?.id ?? 'new') : null
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null)
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey)
+    if (open) {
+      setError(null)
+      setName(volume?.name ?? '')
     }
-    setError(null)
-    setName(volume?.name ?? '')
-  }, [open, volume])
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

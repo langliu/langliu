@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { category, navLink, subcategory } from './schema'
+import { authMiddleware } from './session'
 
 export type NavLinkItem = {
   id: string
@@ -24,55 +25,42 @@ export type NavCategory = {
   subcategories: NavSubcategory[]
 }
 
-async function requireUser() {
-  const { getRequestHeaders } = await import('@tanstack/react-start/server')
-  const { getAuth } = await import('./auth')
-  const session = await getAuth().api.getSession({
-    headers: getRequestHeaders(),
+export const getNavBoard = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { db } = context
+    const [categories, subcategories, links] = await Promise.all([
+      db.select().from(category).orderBy(asc(category.sortOrder), asc(category.name)),
+      db.select().from(subcategory).orderBy(asc(subcategory.sortOrder), asc(subcategory.name)),
+      db.select().from(navLink).orderBy(asc(navLink.sortOrder), asc(navLink.title)),
+    ])
+
+    return categories.map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      subcategories: subcategories
+        .filter((sub) => sub.categoryId === cat.id)
+        .map((sub) => ({
+          id: sub.id,
+          name: sub.name,
+          links: links
+            .filter((link) => link.subcategoryId === sub.id)
+            .map((link) => ({
+              id: link.id,
+              subcategoryId: link.subcategoryId,
+              title: link.title,
+              url: link.url,
+              description: link.description,
+            })),
+        })),
+    })) satisfies NavCategory[]
   })
-  if (!session) {
-    throw new Error('Unauthorized')
-  }
-  return session
-}
-
-export const getNavBoard = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireUser()
-  const { getDb } = await import('./db')
-  const db = getDb()
-  const [categories, subcategories, links] = await Promise.all([
-    db.select().from(category).orderBy(asc(category.sortOrder), asc(category.name)),
-    db.select().from(subcategory).orderBy(asc(subcategory.sortOrder), asc(subcategory.name)),
-    db.select().from(navLink).orderBy(asc(navLink.sortOrder), asc(navLink.title)),
-  ])
-
-  return categories.map((cat) => ({
-    id: cat.id,
-    name: cat.name,
-    subcategories: subcategories
-      .filter((sub) => sub.categoryId === cat.id)
-      .map((sub) => ({
-        id: sub.id,
-        name: sub.name,
-        links: links
-          .filter((link) => link.subcategoryId === sub.id)
-          .map((link) => ({
-            id: link.id,
-            subcategoryId: link.subcategoryId,
-            title: link.title,
-            url: link.url,
-            description: link.description,
-          })),
-      })),
-  })) satisfies NavCategory[]
-})
 
 export const createCategory = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator(z.object({ name: z.string().trim().min(1).max(40) }))
-  .handler(async ({ data }) => {
-    await requireUser()
-    const { getDb } = await import('./db')
-    const db = getDb()
+  .handler(async ({ context, data }) => {
+    const { db } = context
     const existing = await db.select({ sortOrder: category.sortOrder }).from(category)
     const sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1
     await db.insert(category).values({
@@ -85,16 +73,15 @@ export const createCategory = createServerFn({ method: 'POST' })
   })
 
 export const createSubcategory = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator(
     z.object({
       categoryId: z.string().min(1),
       name: z.string().trim().min(1).max(40),
     }),
   )
-  .handler(async ({ data }) => {
-    await requireUser()
-    const { getDb } = await import('./db')
-    const db = getDb()
+  .handler(async ({ context, data }) => {
+    const { db } = context
     const parent = await db
       .select({ id: category.id })
       .from(category)
@@ -117,6 +104,7 @@ export const createSubcategory = createServerFn({ method: 'POST' })
   })
 
 export const createLink = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator(
     z.object({
       subcategoryId: z.string().min(1),
@@ -125,10 +113,8 @@ export const createLink = createServerFn({ method: 'POST' })
       description: z.string().trim().max(120).optional(),
     }),
   )
-  .handler(async ({ data }) => {
-    await requireUser()
-    const { getDb } = await import('./db')
-    const db = getDb()
+  .handler(async ({ context, data }) => {
+    const { db } = context
     const parent = await db
       .select({ id: subcategory.id })
       .from(subcategory)
@@ -153,6 +139,7 @@ export const createLink = createServerFn({ method: 'POST' })
   })
 
 export const updateLink = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator(
     z.object({
       id: z.string().min(1),
@@ -162,10 +149,8 @@ export const updateLink = createServerFn({ method: 'POST' })
       description: z.string().trim().max(120).optional(),
     }),
   )
-  .handler(async ({ data }) => {
-    await requireUser()
-    const { getDb } = await import('./db')
-    const db = getDb()
+  .handler(async ({ context, data }) => {
+    const { db } = context
     const parent = await db
       .select({ id: subcategory.id })
       .from(subcategory)
@@ -186,10 +171,9 @@ export const updateLink = createServerFn({ method: 'POST' })
   })
 
 export const deleteLink = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
   .validator(z.object({ id: z.string().min(1) }))
-  .handler(async ({ data }) => {
-    await requireUser()
-    const { getDb } = await import('./db')
-    await getDb().delete(navLink).where(eq(navLink.id, data.id))
+  .handler(async ({ context, data }) => {
+    await context.db.delete(navLink).where(eq(navLink.id, data.id))
     return { ok: true as const }
   })

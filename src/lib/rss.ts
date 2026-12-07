@@ -1,4 +1,4 @@
-import { createMiddleware, createServerFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
@@ -6,20 +6,11 @@ import { z } from 'zod'
 import { decodeFeedXml, parseFeed, type ParsedArticle, type ParsedFeed } from './rss-parse'
 import { sanitizeArticleContent } from './rss-sanitize'
 import { rssArticle, rssFeed } from './schema'
-
-const rssAccess = createMiddleware({ type: 'function' }).server(async ({ next }) => {
-  const [{ getRequestHeaders }, { getAuth }, { getDb }] = await Promise.all([
-    import('@tanstack/react-start/server'),
-    import('./auth'),
-    import('./db'),
-  ])
-  const session = await getAuth().api.getSession({ headers: getRequestHeaders() })
-  if (!session) throw new Error('请先登录')
-  return next({ context: { ownerId: session.user.id, db: getDb() } })
-})
+import { authMiddleware } from './session'
 
 const FEED_FETCH_TIMEOUT_MS = 15_000
 const FEED_MAX_BYTES = 2 * 1024 * 1024
+const FEED_MAX_REDIRECTS = 5
 const LIST_LIMIT = 300
 // D1 单条 SQL 最多 100 个绑定参数；rss_article 每行 9 列，每批最多 10 行（90 个参数）
 const ARTICLE_INSERT_CHUNK_SIZE = 10
@@ -74,6 +65,55 @@ function fallbackTitle(url: string): string {
   return parseFeedUrl(url).hostname.replace(/^www\./, '')
 }
 
+function isBlockedIpv4(a: number, b: number): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    a >= 224
+  )
+}
+
+function isBlockedHostname(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/\.$/, '')
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true
+  }
+
+  // IPv6（WHATWG URL 会用方括号包裹，且把 IPv4 映射地址规范化为 ::ffff:xxxx:xxxx）
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const ip = host.slice(1, -1)
+    if (ip === '::' || ip === '::1') return true
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip)
+    if (mapped) {
+      const hi = Number.parseInt(mapped[1], 16)
+      return isBlockedIpv4(hi >> 8, hi & 0xff)
+    }
+    const first = Number.parseInt(ip.split(':')[0] || '0', 16)
+    // fc00::/7（唯一本地地址）或 fe80::/10（链路本地）或 ff00::/8（组播）
+    return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00
+  }
+
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (ipv4) {
+    const octets = ipv4.slice(1).map(Number)
+    if (octets.some((n) => n > 255)) return true
+    return isBlockedIpv4(octets[0], octets[1])
+  }
+
+  return false
+}
+
 function parseFeedUrl(url: string): URL {
   let parsed: URL
   try {
@@ -84,27 +124,91 @@ function parseFeedUrl(url: string): URL {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('订阅地址需要是 http(s) 链接')
   }
+  if (parsed.username || parsed.password) {
+    throw new Error('订阅地址不允许包含账号密码')
+  }
+  if (isBlockedHostname(parsed.hostname)) {
+    throw new Error('不支持订阅本地或内网地址')
+  }
   return parsed
 }
 
-async function fetchParsedFeed(url: string): Promise<ParsedFeed> {
-  const target = parseFeedUrl(url)
-  let response: Response
-  try {
-    response = await fetch(target, {
-      redirect: 'follow',
-      signal: AbortSignal.timeout(FEED_FETCH_TIMEOUT_MS),
-      headers: {
-        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
-        'user-agent': 'Mozilla/5.0 (compatible; langliu-rss/1.0)',
-      },
-    })
-  } catch {
-    throw new Error('无法连接到订阅源，请检查地址或稍后再试')
+async function readResponseWithinLimit(response: Response, limit: number): Promise<ArrayBuffer> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > limit) {
+    await response.body?.cancel()
+    throw new Error('订阅源内容超过 2MB，暂不支持')
   }
-  if (!response.ok) throw new Error(`订阅源返回了 ${response.status}，无法读取`)
-  const buffer = await response.arrayBuffer()
-  if (buffer.byteLength > FEED_MAX_BYTES) throw new Error('订阅源内容超过 2MB，暂不支持')
+  if (!response.body) {
+    return new ArrayBuffer(0)
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > limit) {
+        await reader.cancel()
+        throw new Error('订阅源内容超过 2MB，暂不支持')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return merged.buffer
+}
+
+async function fetchParsedFeed(url: string): Promise<ParsedFeed> {
+  let current = parseFeedUrl(url)
+  const signal = AbortSignal.timeout(FEED_FETCH_TIMEOUT_MS)
+  let response: Response | null = null
+
+  for (let hop = 0; hop <= FEED_MAX_REDIRECTS; hop++) {
+    try {
+      response = await fetch(current, {
+        redirect: 'manual',
+        signal,
+        headers: {
+          accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+          'user-agent': 'Mozilla/5.0 (compatible; langliu-rss/1.0)',
+        },
+      })
+    } catch {
+      throw new Error('无法连接到订阅源，请检查地址或稍后再试')
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location')
+      await response.body?.cancel()
+      if (!location) {
+        throw new Error(`订阅源返回了 ${response.status}，无法读取`)
+      }
+      if (hop === FEED_MAX_REDIRECTS) {
+        throw new Error('订阅源重定向次数过多，无法读取')
+      }
+      current = parseFeedUrl(new URL(location, current).toString())
+      continue
+    }
+    break
+  }
+
+  if (!response || !response.ok) {
+    await response?.body?.cancel()
+    throw new Error(`订阅源返回了 ${response?.status ?? '异常'}，无法读取`)
+  }
+  const buffer = await readResponseWithinLimit(response, FEED_MAX_BYTES)
   return parseFeed(decodeFeedXml(buffer))
 }
 
@@ -163,34 +267,36 @@ async function syncFeed(db: RssDb, feedId: string, url: string): Promise<number>
 }
 
 export const listRss = createServerFn({ method: 'GET' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const feedRows = await context.db
-      .select({ ...getTableColumns(rssFeed), articleCount: sql<number>`count(${rssArticle.id})` })
-      .from(rssFeed)
-      .leftJoin(rssArticle, eq(rssArticle.feedId, rssFeed.id))
-      .where(eq(rssFeed.ownerId, context.ownerId))
-      .groupBy(rssFeed.id)
-      .orderBy(desc(rssFeed.createdAt))
-    const articleRows = await context.db
-      .select({
-        id: rssArticle.id,
-        feedId: rssArticle.feedId,
-        feedTitle: rssFeed.title,
-        title: rssArticle.title,
-        url: rssArticle.url,
-        summary: rssArticle.summary,
-        publishedAt: rssArticle.publishedAt,
-      })
-      .from(rssArticle)
-      .innerJoin(rssFeed, eq(rssArticle.feedId, rssFeed.id))
-      .where(eq(rssFeed.ownerId, context.ownerId))
-      .orderBy(
-        sql`${rssArticle.publishedAt} is null asc`,
-        desc(rssArticle.publishedAt),
-        desc(rssArticle.createdAt),
-      )
-      .limit(LIST_LIMIT)
+    const [feedRows, articleRows] = await Promise.all([
+      context.db
+        .select({ ...getTableColumns(rssFeed), articleCount: sql<number>`count(${rssArticle.id})` })
+        .from(rssFeed)
+        .leftJoin(rssArticle, eq(rssArticle.feedId, rssFeed.id))
+        .where(eq(rssFeed.ownerId, context.ownerId))
+        .groupBy(rssFeed.id)
+        .orderBy(desc(rssFeed.createdAt)),
+      context.db
+        .select({
+          id: rssArticle.id,
+          feedId: rssArticle.feedId,
+          feedTitle: rssFeed.title,
+          title: rssArticle.title,
+          url: rssArticle.url,
+          summary: rssArticle.summary,
+          publishedAt: rssArticle.publishedAt,
+        })
+        .from(rssArticle)
+        .innerJoin(rssFeed, eq(rssArticle.feedId, rssFeed.id))
+        .where(eq(rssFeed.ownerId, context.ownerId))
+        .orderBy(
+          sql`${rssArticle.publishedAt} is null asc`,
+          desc(rssArticle.publishedAt),
+          desc(rssArticle.createdAt),
+        )
+        .limit(LIST_LIMIT),
+    ])
     return {
       feeds: feedRows.map((row) => ({ ...row, articleCount: Number(row.articleCount) })),
       articles: articleRows,
@@ -198,7 +304,7 @@ export const listRss = createServerFn({ method: 'GET' })
   })
 
 export const addRssFeed = createServerFn({ method: 'POST' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .validator((data: { url?: string }) => feedUrlSchema.parse(data?.url ?? ''))
   .handler(async ({ context, data: url }) => {
     const existing = await context.db
@@ -235,7 +341,7 @@ export const addRssFeed = createServerFn({ method: 'POST' })
   })
 
 export const refreshRssFeed = createServerFn({ method: 'POST' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .validator((data: { id?: string }) => z.object({ id: z.string().min(1) }).parse(data))
   .handler(async ({ context, data }) => {
     const rows = await context.db
@@ -248,7 +354,7 @@ export const refreshRssFeed = createServerFn({ method: 'POST' })
   })
 
 export const refreshAllRss = createServerFn({ method: 'POST' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const feeds = await context.db
       .select({ id: rssFeed.id, url: rssFeed.url })
@@ -267,7 +373,7 @@ export const refreshAllRss = createServerFn({ method: 'POST' })
   })
 
 export const removeRssFeed = createServerFn({ method: 'POST' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .validator((data: { id?: string }) => z.object({ id: z.string().min(1) }).parse(data))
   .handler(async ({ context, data }) => {
     // 不依赖外键级联，和小说模块一样显式批量删除
@@ -284,7 +390,7 @@ export const removeRssFeed = createServerFn({ method: 'POST' })
   })
 
 export const getRssArticle = createServerFn({ method: 'GET' })
-  .middleware([rssAccess])
+  .middleware([authMiddleware])
   .validator((data: { id?: string }) => z.object({ id: z.string().min(1) }).parse(data))
   .handler(async ({ context, data }): Promise<RssArticleDetail> => {
     const rows = await context.db

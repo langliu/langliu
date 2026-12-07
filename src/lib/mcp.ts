@@ -221,5 +221,3 @@ export function createMcpServer() {
 
   return server
 }
-
-export const createNavMcpServer = createMcpServer

@@ -22,7 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -193,12 +193,72 @@ function bookmarkStorageKey(novelId: string) {
   return `novel:bookmarks:${novelId}`
 }
 
-function readBookmarks(novelId: string): ReaderBookmark[] {
+const READER_STORAGE_EVENT = 'novel:reader-storage'
+
+function subscribeReaderStorage(onStoreChange: () => void) {
+  window.addEventListener('storage', onStoreChange)
+  window.addEventListener(READER_STORAGE_EVENT, onStoreChange)
+  return () => {
+    window.removeEventListener('storage', onStoreChange)
+    window.removeEventListener(READER_STORAGE_EVENT, onStoreChange)
+  }
+}
+
+function writeReaderStorage(key: string, value: string) {
+  localStorage.setItem(key, value)
+  window.dispatchEvent(new Event(READER_STORAGE_EVENT))
+}
+
+function useReaderStorageValue(key: string): string | null {
+  return useSyncExternalStore(
+    subscribeReaderStorage,
+    () => localStorage.getItem(key),
+    () => null,
+  )
+}
+
+function parseFontSize(raw: string | null): number {
+  const savedFont = Number(raw)
+  return savedFont >= MIN_FONT && savedFont <= MAX_FONT ? savedFont : DEFAULT_FONT
+}
+
+function parseReaderPrefs(raw: string | null): ReaderPrefs {
+  if (!raw) {
+    return DEFAULT_PREFS
+  }
   try {
-    const raw = localStorage.getItem(bookmarkStorageKey(novelId))
-    if (!raw) {
-      return []
+    const parsed = JSON.parse(raw) as Partial<ReaderPrefs>
+    return {
+      theme: parsed.theme && parsed.theme in THEME_CONFIG ? parsed.theme : DEFAULT_PREFS.theme,
+      lineHeight:
+        parsed.lineHeight && parsed.lineHeight in LINE_HEIGHT_MAP
+          ? parsed.lineHeight
+          : DEFAULT_PREFS.lineHeight,
+      paragraphSpacing:
+        parsed.paragraphSpacing && parsed.paragraphSpacing in PARAGRAPH_GAP_MAP
+          ? parsed.paragraphSpacing
+          : DEFAULT_PREFS.paragraphSpacing,
+      width: parsed.width && parsed.width in WIDTH_MAP ? parsed.width : DEFAULT_PREFS.width,
+      fontFamily:
+        parsed.fontFamily === 'sans' || parsed.fontFamily === 'serif'
+          ? parsed.fontFamily
+          : DEFAULT_PREFS.fontFamily,
+      firstLineIndent:
+        typeof parsed.firstLineIndent === 'boolean'
+          ? parsed.firstLineIndent
+          : DEFAULT_PREFS.firstLineIndent,
+      paperMode: typeof parsed.paperMode === 'boolean' ? parsed.paperMode : DEFAULT_PREFS.paperMode,
     }
+  } catch {
+    return DEFAULT_PREFS
+  }
+}
+
+function parseBookmarks(raw: string | null): ReaderBookmark[] {
+  if (!raw) {
+    return []
+  }
+  try {
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? (parsed as ReaderBookmark[]) : []
   } catch {
@@ -215,9 +275,12 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   const [tocReversed, setTocReversed] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tocQuery, setTocQuery] = useState('')
-  const [fontSize, setFontSize] = useState(DEFAULT_FONT)
-  const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_PREFS)
-  const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>([])
+  const rawFont = useReaderStorageValue(FONT_KEY)
+  const rawPrefs = useReaderStorageValue(PREFS_KEY)
+  const rawBookmarks = useReaderStorageValue(bookmarkStorageKey(detail.id))
+  const fontSize = useMemo(() => parseFontSize(rawFont), [rawFont])
+  const prefs = useMemo(() => parseReaderPrefs(rawPrefs), [rawPrefs])
+  const bookmarks = useMemo(() => parseBookmarks(rawBookmarks), [rawBookmarks])
   const [scrollProgress, setScrollProgress] = useState(0)
   const [chromeVisible, setChromeVisible] = useState(true)
   const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
@@ -250,45 +313,6 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     () => bookmarks.find((item) => item.chapterId === chapter.chapter.id) ?? null,
     [bookmarks, chapter.chapter.id],
   )
-
-  // 挂载后从 localStorage 同步字号、排版偏好与本书书签
-  useEffect(() => {
-    const savedFont = Number(localStorage.getItem(FONT_KEY))
-    if (savedFont >= MIN_FONT && savedFont <= MAX_FONT) {
-      setFontSize(savedFont)
-    }
-    try {
-      const raw = localStorage.getItem(PREFS_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<ReaderPrefs>
-        setPrefs({
-          theme: parsed.theme && parsed.theme in THEME_CONFIG ? parsed.theme : DEFAULT_PREFS.theme,
-          lineHeight:
-            parsed.lineHeight && parsed.lineHeight in LINE_HEIGHT_MAP
-              ? parsed.lineHeight
-              : DEFAULT_PREFS.lineHeight,
-          paragraphSpacing:
-            parsed.paragraphSpacing && parsed.paragraphSpacing in PARAGRAPH_GAP_MAP
-              ? parsed.paragraphSpacing
-              : DEFAULT_PREFS.paragraphSpacing,
-          width: parsed.width && parsed.width in WIDTH_MAP ? parsed.width : DEFAULT_PREFS.width,
-          fontFamily:
-            parsed.fontFamily === 'sans' || parsed.fontFamily === 'serif'
-              ? parsed.fontFamily
-              : DEFAULT_PREFS.fontFamily,
-          firstLineIndent:
-            typeof parsed.firstLineIndent === 'boolean'
-              ? parsed.firstLineIndent
-              : DEFAULT_PREFS.firstLineIndent,
-          paperMode:
-            typeof parsed.paperMode === 'boolean' ? parsed.paperMode : DEFAULT_PREFS.paperMode,
-        })
-      }
-    } catch {
-      // 忽略损坏的本地配置
-    }
-    setBookmarks(readBookmarks(detail.id))
-  }, [detail.id])
 
   // 后台预加载下一章与上一章，翻页零等待
   useEffect(() => {
@@ -407,34 +431,25 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   }, [tocOpen, tocTab, tocReversed])
 
   const changeFont = useCallback((delta: number) => {
-    setFontSize((current) => {
-      const next = Math.min(MAX_FONT, Math.max(MIN_FONT, current + delta))
-      localStorage.setItem(FONT_KEY, String(next))
-      return next
-    })
+    const current = parseFontSize(localStorage.getItem(FONT_KEY))
+    const next = Math.min(MAX_FONT, Math.max(MIN_FONT, current + delta))
+    writeReaderStorage(FONT_KEY, String(next))
   }, [])
 
   const setFontDirect = useCallback((value: number) => {
     const next = Math.min(MAX_FONT, Math.max(MIN_FONT, value))
-    setFontSize(next)
-    localStorage.setItem(FONT_KEY, String(next))
+    writeReaderStorage(FONT_KEY, String(next))
   }, [])
 
   const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
-    setPrefs((current) => {
-      const next = { ...current, ...patch }
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-      return next
-    })
+    const current = parseReaderPrefs(localStorage.getItem(PREFS_KEY))
+    writeReaderStorage(PREFS_KEY, JSON.stringify({ ...current, ...patch }))
   }, [])
 
   const toggleDayNight = useCallback(() => {
-    setPrefs((current) => {
-      const nextTheme: ReaderTheme = THEME_CONFIG[current.theme].isDark ? 'sepia' : 'dark'
-      const next = { ...current, theme: nextTheme }
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-      return next
-    })
+    const current = parseReaderPrefs(localStorage.getItem(PREFS_KEY))
+    const nextTheme: ReaderTheme = THEME_CONFIG[current.theme].isDark ? 'sepia' : 'dark'
+    writeReaderStorage(PREFS_KEY, JSON.stringify({ ...current, theme: nextTheme }))
   }, [])
 
   const toggleFullscreen = useCallback(() => {
@@ -449,8 +464,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     const existing = bookmarks.find((item) => item.chapterId === chapter.chapter.id)
     if (existing) {
       const next = bookmarks.filter((item) => item.id !== existing.id)
-      setBookmarks(next)
-      localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+      writeReaderStorage(bookmarkStorageKey(detail.id), JSON.stringify(next))
       toast.add({ title: '已移除本章书签', type: 'info' })
       return
     }
@@ -467,8 +481,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
       createdAt: Date.now(),
     }
     const next = [entry, ...bookmarks]
-    setBookmarks(next)
-    localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+    writeReaderStorage(bookmarkStorageKey(detail.id), JSON.stringify(next))
     toast.add({
       title: '已加入书签',
       description: `${chapter.chapter.title} · ${Math.round(scrollProgress * 100)}%`,
@@ -487,8 +500,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   const removeBookmark = useCallback(
     (id: string) => {
       const next = bookmarks.filter((item) => item.id !== id)
-      setBookmarks(next)
-      localStorage.setItem(bookmarkStorageKey(detail.id), JSON.stringify(next))
+      writeReaderStorage(bookmarkStorageKey(detail.id), JSON.stringify(next))
     },
     [bookmarks, detail.id],
   )
@@ -596,8 +608,7 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
 
   function resetReaderSettings() {
     setFontDirect(DEFAULT_FONT)
-    setPrefs(DEFAULT_PREFS)
-    localStorage.setItem(PREFS_KEY, JSON.stringify(DEFAULT_PREFS))
+    writeReaderStorage(PREFS_KEY, JSON.stringify(DEFAULT_PREFS))
     toast.add({ title: '已恢复默认阅读排版', type: 'info' })
   }
 

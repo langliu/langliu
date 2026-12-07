@@ -1,6 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { FolderPlus, FolderTree, Link2, Loader2 } from 'lucide-react'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useMemo, useState } from 'react'
 
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -69,27 +69,29 @@ export function AddDrawer({
     [board],
   )
 
-  useEffect(() => {
-    if (!open) {
-      return
+  const resetKey = open ? (editingLink?.id ?? 'new') : null
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null)
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey)
+    if (open) {
+      setError(null)
+      if (editingLink) {
+        setKind('link')
+        setTitle(editingLink.title)
+        setUrl(editingLink.url)
+        setDescription(editingLink.description ?? '')
+        setSubcategoryId(editingLink.subcategoryId)
+      } else {
+        setKind(subcategories.length > 0 ? 'link' : board.length > 0 ? 'subcategory' : 'category')
+        setName('')
+        setTitle('')
+        setUrl('')
+        setDescription('')
+        setCategoryId(board[0]?.id ?? '')
+        setSubcategoryId(board[0]?.subcategories[0]?.id ?? '')
+      }
     }
-    setError(null)
-    if (editingLink) {
-      setKind('link')
-      setTitle(editingLink.title)
-      setUrl(editingLink.url)
-      setDescription(editingLink.description ?? '')
-      setSubcategoryId(editingLink.subcategoryId)
-      return
-    }
-    setKind(subcategories.length > 0 ? 'link' : board.length > 0 ? 'subcategory' : 'category')
-    setName('')
-    setTitle('')
-    setUrl('')
-    setDescription('')
-    setCategoryId(board[0]?.id ?? '')
-    setSubcategoryId(board[0]?.subcategories[0]?.id ?? '')
-  }, [open, editingLink, board, subcategories.length])
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

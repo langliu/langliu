@@ -23,6 +23,12 @@ export function getAuth() {
       provider: 'sqlite',
       schema,
     }),
+    session: {
+      cookieCache: {
+        enabled: true,
+        maxAge: 5 * 60,
+      },
+    },
     emailAndPassword: {
       enabled: true,
     },

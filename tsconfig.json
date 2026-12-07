@@ -1,7 +1,7 @@
 {
   "include": ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
-  // void prepare 生成的 env 类型增强放在点目录里，include 的 glob 匹配不到，显式列出
-  "files": [".void/env.d.ts"],
+  // void prepare 生成的类型增强放在点目录里，include 的 glob 匹配不到，显式列出
+  "files": [".void/env.d.ts", ".void/bindings.d.ts"],
   "compilerOptions": {
     "strict": true,
     "esModuleInterop": true,
@@ -21,6 +21,6 @@
       "~/*": ["./src/*"]
     },
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "void/env"]
   }
 }

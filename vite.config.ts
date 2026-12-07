@@ -4,14 +4,7 @@ import viteReact from '@vitejs/plugin-react'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { voidPlugin } from 'void'
 
-const ignorePatterns = [
-  '.agents/**',
-  'dist/**',
-  'worker-configuration.d.ts',
-  'src/routeTree.gen.ts',
-  'public/**/*.svg',
-  'public/static/**',
-]
+const ignorePatterns = ['.agents/**', 'dist/**', 'src/routeTree.gen.ts']
 
 export default defineConfig({
   fmt: {
