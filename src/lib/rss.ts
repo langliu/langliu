@@ -1,10 +1,8 @@
 import { rssArticle, rssFeed } from '@schema'
 import { createServerFn } from '@tanstack/react-start'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
-import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 
-import type { ParsedFeed } from './rss-parse'
 import { authMiddleware } from './session'
 
 const LIST_LIMIT = 300
@@ -81,45 +79,8 @@ export const addRssFeed = createServerFn({ method: 'POST' })
   .middleware([authMiddleware])
   .validator((data: { url?: string }) => feedUrlSchema.parse(data?.url ?? ''))
   .handler(async ({ context, data: url }) => {
-    const existing = await context.db
-      .select({ id: rssFeed.id })
-      .from(rssFeed)
-      .where(and(eq(rssFeed.ownerId, context.ownerId), eq(rssFeed.url, url)))
-    if (existing.length) throw new Error('已经订阅过这个源了')
-
-    const {
-      ARTICLE_INSERT_CHUNK_SIZE,
-      articleValues,
-      chunkArray,
-      fallbackTitle,
-      fetchParsedFeed,
-      nowSeconds,
-    } = await import('./rss.server')
-    const parsed = await fetchParsedFeed(url)
-    const now = nowSeconds()
-    const feedId = crypto.randomUUID()
-    const feed: ParsedFeed = { ...parsed, title: parsed.title || fallbackTitle(url) }
-    // 新源还没有任何文章，feed 和分片文章在一个批次写入，保证要么全有要么全无且不超 D1 参数上限
-    const insertFeed = context.db.insert(rssFeed).values({
-      id: feedId,
-      ownerId: context.ownerId,
-      title: feed.title,
-      url,
-      siteUrl: feed.siteUrl,
-      description: feed.description,
-      lastFetchedAt: now,
-      createdAt: now,
-    })
-    const insertArticles = chunkArray(
-      articleValues(feedId, feed, url, now),
-      ARTICLE_INSERT_CHUNK_SIZE,
-    ).map((chunk) => context.db.insert(rssArticle).values(chunk).onConflictDoNothing())
-    const statements: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
-      insertFeed,
-      ...insertArticles,
-    ]
-    await context.db.batch(statements)
-    return { feedId, title: feed.title, imported: feed.articles.length }
+    const { createRssFeed } = await import('./rss.server')
+    return createRssFeed(context.db, context.ownerId, url)
   })
 
 export const refreshRssFeed = createServerFn({ method: 'POST' })

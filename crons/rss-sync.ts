@@ -13,6 +13,10 @@ export default defineScheduled(async (_controller, env) => {
     const message = error instanceof Error ? error.message : String(error)
     console.warn(`[cron:rss-sync] failed feed=${feed.id} url=${feed.url}: ${message}`)
   })
+  if (result.total > 0 && result.failed === result.total) {
+    console.error(`[cron:rss-sync] all ${result.total} feeds failed to sync`)
+    throw new Error(`All ${result.total} RSS feeds failed to sync`)
+  }
   console.info(
     `[cron:rss-sync] synced ${result.total - result.failed}/${result.total} feeds, imported ${result.imported} articles`,
   )
