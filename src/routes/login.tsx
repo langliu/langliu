@@ -2,9 +2,9 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { Clapperboard, Command } from 'lucide-react'
 import { z } from 'zod'
 
-import { LoginForm } from '~/components/nav/login-form'
+import { LoginForm } from '~/auth/login-form'
+import { getSession, needsSetup } from '~/auth/session'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
-import { getSession, needsSetup } from '~/lib/session'
 
 /** 登录后要跳回去的页面：只接受站内的绝对路径，免得被带到别的站点。 */
 function safeRedirect(value: string | undefined) {

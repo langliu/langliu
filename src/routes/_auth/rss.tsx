@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { AppShell } from '~/components/app-shell'
-import { RssReader } from '~/components/rss/reader'
-import { getNavBoard } from '~/lib/nav'
-import { listNovels } from '~/lib/novels'
-import { listRss } from '~/lib/rss'
+import { AppShell } from '~/app/shell'
+import { loadShellData } from '~/app/shell-data'
+import { RssReader } from '~/features/rss/components/reader'
+import { listRss } from '~/features/rss/functions'
 
 export const Route = createFileRoute('/_auth/rss')({
   validateSearch: (search): { feed?: string; article?: string } => ({
@@ -12,8 +11,8 @@ export const Route = createFileRoute('/_auth/rss')({
     article: typeof search.article === 'string' ? search.article : undefined,
   }),
   loader: async () => {
-    const [board, novels, rss] = await Promise.all([getNavBoard(), listNovels(), listRss()])
-    return { board, novels, rss }
+    const [shell, rss] = await Promise.all([loadShellData(), listRss()])
+    return { ...shell, rss }
   },
   head: () => ({ meta: [{ title: 'RSS 订阅' }] }),
   component: RssPage,
@@ -31,11 +30,7 @@ function RssPage() {
       board={board}
       novels={novels}
       rss={{
-        feeds: rss.feeds.map((item) => ({
-          id: item.id,
-          title: item.title,
-          articleCount: item.articleCount,
-        })),
+        feeds: rss.feeds,
         articles: rss.articles.length,
       }}
       lockViewport

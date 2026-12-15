@@ -21,11 +21,31 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns,
-    plugins: ['eslint', 'typescript', 'oxc', 'react', 'jsx-a11y'],
+    plugins: ['eslint', 'typescript', 'oxc', 'react', 'jsx-a11y', 'import'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'import/no-cycle': 'error',
     },
+    overrides: [
+      {
+        files: ['src/{auth,components,features,hooks,lib}/**/*.{ts,tsx}'],
+        rules: {
+          // 同一业务内用相对路径；同时拦截 ~/features/… 和 ../相邻业务/… 两种写法。
+          'no-restricted-imports': [
+            'error',
+            {
+              patterns: [
+                {
+                  regex: String.raw`^(?:~/|(?:\.\./)+)(?:app|routes|features|nav|novels|plan|rss|video)/`,
+                  message: '跨业务组合放在 src/app 或 src/routes，共享能力放在公共层。',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
     options: {
       typeAware: true,
       typeCheck: true,

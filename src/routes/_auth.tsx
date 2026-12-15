@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { getSession } from '~/lib/session'
+import { getSession } from '~/auth/session'
 
-// 个人导航、小说和项目工作台共用登录守卫；公开的影视导航不经过此布局。
+// 个人导航、小说、项目和 RSS 共用登录守卫；公开的影视导航不经过此布局。
 export const Route = createFileRoute('/_auth')({
   beforeLoad: async ({ location }) => {
     const session = await getSession()

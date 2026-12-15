@@ -1,8 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import { getAuth } from '~/lib/auth'
-import { saveReadingProgress } from '~/lib/novels.server'
+import { getAuth } from '~/auth/auth.server'
+import { saveReadingProgress } from '~/features/novels/store.server'
+import { getDb } from '~/lib/db.server'
 
 const progressSchema = z.object({
   novelId: z.string().trim().min(1).max(128),
@@ -53,7 +54,7 @@ export const Route = createFileRoute('/api/novel-progress')({
           return new Response('Bad Request', { status: 400 })
         }
 
-        const ok = await saveReadingProgress(session.user.id, parsed.data)
+        const ok = await saveReadingProgress(getDb(), session.user.id, parsed.data)
         if (!ok) {
           return new Response('Not Found', { status: 404 })
         }

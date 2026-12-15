@@ -1,6 +1,6 @@
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 
-import { NovelLayout } from '~/components/novels/novel-layout'
+import { NovelLayout } from '~/features/novels/components/novel-layout'
 
 export const Route = createFileRoute('/_auth/_app/novels')({
   head: () => ({ meta: [{ title: '小说' }] }),

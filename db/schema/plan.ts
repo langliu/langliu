@@ -10,7 +10,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 
-import { taskPriorities, taskStatuses } from '../../src/lib/plan-model'
+import { taskPriorities, taskStatuses } from '../../src/features/plan/model'
 import { user } from './auth'
 
 export const planProject = sqliteTable(

@@ -3,8 +3,8 @@ import { BookOpen, Loader2 } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { Button } from '~/components/ui/button'
-import { readingOrder } from '~/lib/novel-utils'
-import { getReadingTarget } from '~/lib/novels'
+import { getReadingTarget } from '~/features/novels/functions'
+import { readingOrder } from '~/features/novels/model'
 
 export const Route = createFileRoute('/_auth/read/$novelId/')({
   loader: async ({ params }) => {

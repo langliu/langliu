@@ -2,7 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { createFileRoute } from '@tanstack/react-router'
 import { env } from 'void/env'
 
-import { createMcpServer } from '~/lib/mcp'
+import { createMcpServer } from '~/app/mcp.server'
 
 const textEncoder = new TextEncoder()
 

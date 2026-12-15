@@ -1,6 +1,6 @@
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
-import { novelStatuses } from '../../src/lib/novel-utils'
+import { novelStatuses } from '../../src/features/novels/model'
 import { user } from './auth'
 
 export const novel = sqliteTable('novel', {

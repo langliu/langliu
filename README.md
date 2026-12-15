@@ -10,27 +10,41 @@
 | `/plan`        | 项目管理：需登录；个人项目、分组任务列表和看板，支持优先级与截止日期                                                                                                                                                 |
 | `/rss`         | RSS 阅读器：需登录。订阅 RSS / Atom 源，站内聚合标题和摘要，支持站内阅读全文（源未提供全文时跳原文），每日北京时间 06:00 自动定时同步                                                                                |
 | `/video`       | 影视导航：公开的静态资源目录                                                                                                                                                                                         |
-| `/mcp`         | 导航数据的 MCP 服务，Bearer Token 鉴权                                                                                                                                                                               |
+| `/mcp`         | 个人导航、项目管理和小说的 MCP 工具，Bearer Token 鉴权                                                                                                                                                               |
 | `/covers/$key` | 上传封面图片的读取出口（R2）                                                                                                                                                                                         |
 
-个人导航、小说和项目管理共用登录后的侧栏外壳。影视导航独立加载可选统计脚本，与其他应用之间使用整页跳转。项目和任务按账号隔离，删除项目会同时删除其中的任务。
+个人导航、小说、项目管理和 RSS 共用登录后的侧栏。影视导航独立加载可选统计脚本，与其他应用之间使用整页跳转。项目和任务按账号隔离，删除项目会同时删除其中的任务。
 
 项目工作台支持任务编号、可分享的详情链接、标签、一级子任务和同项目的关联。在看板中拖动卡片手柄到另一列可改状态，触屏或键盘可用状态下拉。任务可指定同项目的前置任务；前置任务未全部完成时标记为「受阻」，不限制手动调整状态。任务描述支持富文本排版。在工作台按 `C` 新建任务，打开详情后按 `E` 编辑。
 
-```
-void.config.ts   Worker 名 / D1（沿用线上库）/ R2 绑定等部署配置
-crons/           Cloudflare Cron 定时任务（Void 约定目录，如 RSS 每日定时更新）
+## 代码结构
+
+```text
 src/
-  env.ts         环境变量声明（本地值在根目录 .env，生产用 void secret put）
-  routes/        路由（_auth.tsx 是登录守卫布局；icon.ts 代取影视导航的站点图标）
-  components/
-    ui/          shadcn/ui 组件
-    nav/ plan/ novels/ rss/   各页面的业务组件
-    app-shell.tsx        登录后共用的侧栏外壳
-  lib/           鉴权、数据库、导航读写、小说读写、RSS 解析、TXT 切分、R2 封面、MCP、统计
-  data/plan.ts   影视导航的数据
-db/migrations/   D1 迁移（Void 约定目录）
+  routes/        TanStack 文件路由、页面加载和 HTTP 入口（_auth.tsx 保护需登录的页面）
+  app/           跨业务组合：侧栏、公共数据加载、私有图片响应、MCP 工具注册
+  features/
+    nav/         个人导航：分类、站点、收藏
+    novels/      小说：书架、编辑、阅读、导入（import/）
+    plan/        项目管理：工作台、任务、关联和依赖
+    rss/         订阅阅读：抓取、解析、清洗和增量同步
+    video/       公开影视导航：资源目录、频道、图标和可选统计
+  auth/          登录表单、better-auth、会话与鉴权中间件
+  components/    通用组件（ui/ 为 shadcn/ui）
+  hooks/         共用 React hooks
+  lib/           D1、R2、图片格式等通用能力
+  env.ts         环境变量声明
+db/              Drizzle 表定义（schema/）与 D1 迁移（migrations/）
+crons/           Void 定时任务入口
+void.config.ts   Worker 名、D1 和 R2 绑定
 ```
+
+业务代码放到对应的 `src/features/<业务>/`，模块内用相对路径。需要同时使用多个业务时，由 `app/` 或 `routes/` 组合，不让业务模块互相导入。通用层不依赖业务或页面。`pnpm lint` 检查静态导入边界和循环依赖。
+
+- `components/` 放业务界面，`model.ts` 放类型、常量和纯函数。数据库表定义用到的枚举也从这里导入，不引入 UI 或服务端依赖。
+- `functions.ts` 是网页调用的 TanStack Server Functions。私有接口挂 `authMiddleware`，在 handler 内按需导入 `*.server.ts`，不要只靠页面守卫。
+- `store.server.ts` 负责数据读写与业务校验。网页和 `mcp.server.ts` 中的工具共用这些操作，分别处理会话或 Token 鉴权。
+- RSS 手动刷新和 `crons/rss-sync.ts` 共用 `features/rss/sync.server.ts`。Void 单独打包定时任务，这条依赖链使用相对路径，不依赖 `~/` 或 `@schema` 别名。
 
 ## 本地
 
@@ -69,7 +83,7 @@ pnpm exec void secret put MCP_TOKEN
 
 `/mcp` 提供无状态 Streamable HTTP 的 MCP 服务，用 Bearer Token 鉴权（对应 secret `MCP_TOKEN`）。
 
-可用工具：`list_categories`、`search_links`、`list_links`、`create_link`。
+支持导航分类和收藏、项目与任务管理、小说与章节管理。项目管理工具操作首个注册账号的工作台，不读取浏览器会话。完整工具列表可通过 `tools/list` 查看。
 
 MCP 客户端配置（例如 Claude Code / Cursor）：
 

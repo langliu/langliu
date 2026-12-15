@@ -1,17 +1,13 @@
 import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
 
-import { AppShell } from '~/components/app-shell'
-import { getNavBoard } from '~/lib/nav'
-import { listNovels } from '~/lib/novels'
+import { AppShell } from '~/app/shell'
+import { loadShellData } from '~/app/shell-data'
 
 const CHAPTER_EDITOR_PATH_RE = /^\/novels\/[^/]+\/chapters\/[^/]+$/
 
 // 导航与小说后台共用这个带二级侧栏的外壳；阅读页（/read）留在 _auth 下保持无侧栏沉浸阅读
 export const Route = createFileRoute('/_auth/_app')({
-  loader: async () => {
-    const [board, novels] = await Promise.all([getNavBoard(), listNovels()])
-    return { board, novels }
-  },
+  loader: loadShellData,
   component: AppLayout,
 })
 

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { getCoverBucket } from '~/lib/covers'
-import { isValidCoverKey } from '~/lib/novel-image'
+import { isValidCoverKey } from '~/features/novels/images'
+import { getImageBucket } from '~/lib/storage.server'
 
 const notFound = () => new Response('Not Found', { status: 404 })
 
@@ -10,7 +10,7 @@ export const Route = createFileRoute('/covers/$key')({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const bucket = getCoverBucket()
+        const bucket = getImageBucket()
         if (!bucket) {
           return notFound()
         }

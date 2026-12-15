@@ -1,8 +1,8 @@
 import { defineScheduled } from 'void'
 
+import { syncAllRssFeeds } from '../src/features/rss/sync.server'
 // Void 部署打包 crons/ 时走独立 Vite 入口，不启用 tsconfig paths，需使用相对路径
-import { createDb } from '../src/lib/db'
-import { syncAllRssFeeds } from '../src/lib/rss.server'
+import { createDb } from '../src/lib/db.server'
 
 // Cloudflare Cron 使用 UTC：UTC 22:00 = 北京时间（UTC+8）次日 06:00
 export const cron = '0 22 * * *'

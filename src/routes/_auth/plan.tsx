@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { AppShell } from '~/components/app-shell'
-import { PlanWorkspace } from '~/components/plan/workspace'
-import { getNavBoard } from '~/lib/nav'
-import { listNovels } from '~/lib/novels'
-import { listPlan } from '~/lib/plan'
+import { AppShell } from '~/app/shell'
+import { loadShellData } from '~/app/shell-data'
+import { PlanWorkspace } from '~/features/plan/components/workspace'
+import { listPlan } from '~/features/plan/functions'
 
 export const Route = createFileRoute('/_auth/plan')({
   validateSearch: (search): { project?: string; task?: string } => ({
@@ -12,8 +11,8 @@ export const Route = createFileRoute('/_auth/plan')({
     task: typeof search.task === 'string' ? search.task : undefined,
   }),
   loader: async () => {
-    const [board, novels, workspace] = await Promise.all([getNavBoard(), listNovels(), listPlan()])
-    return { board, novels, workspace }
+    const [shell, workspace] = await Promise.all([loadShellData(), listPlan()])
+    return { ...shell, workspace }
   },
   head: () => ({ meta: [{ title: '项目管理' }] }),
   component: PlanPage,

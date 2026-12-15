@@ -1,6 +1,6 @@
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 
-import { NovelManage } from '~/components/novels/novel-manage'
+import { NovelManage } from '~/features/novels/components/novel-manage'
 
 export const Route = createFileRoute('/_auth/_app/novels/$novelId/')({
   component: ManagePage,

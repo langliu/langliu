@@ -1,7 +1,7 @@
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import { NavBoard } from '~/components/nav/nav-board'
+import { NavBoard } from '~/features/nav/components/nav-board'
 
 export const Route = createFileRoute('/_auth/_app/')({
   validateSearch: z.object({

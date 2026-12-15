@@ -1,7 +1,7 @@
 import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 
-import { ChapterEditor } from '~/components/novels/chapter-editor'
-import { getChapter } from '~/lib/novels'
+import { ChapterEditor } from '~/features/novels/components/chapter-editor'
+import { getChapter } from '~/features/novels/functions'
 
 export const Route = createFileRoute('/_auth/_app/novels/$novelId/chapters/$chapterId')({
   loader: ({ params }) => getChapter({ data: { novelId: params.novelId, id: params.chapterId } }),
