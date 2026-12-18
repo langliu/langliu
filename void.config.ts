@@ -5,7 +5,7 @@ import { defineConfig } from 'void/config'
 // - Worker 名与 D1 沿用原 wrangler.jsonc；环境变量改由 src/env.ts + .env（本地）+ void secret put（生产）管理
 export default defineConfig({
   worker: {
-    compatibility_date: '2026-09-11',
+    compatibility_date: '2026-12-16',
     compatibility_flags: ['nodejs_compat'],
   },
   cloudflare: {
