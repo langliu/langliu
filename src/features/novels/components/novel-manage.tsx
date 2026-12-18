@@ -340,8 +340,7 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
         {filteredLoose.length > 0 ? (
           <ChapterGroup
             novelId={detail.id}
-            title='未分卷'
-            subtitle={`${filteredLoose.length} 章 · ${formatWords(totalWords(filteredLoose))} 字`}
+            plain
             chapters={filteredLoose}
             lastReadChapterId={detail.readingProgress?.chapterId ?? null}
             busyId={busy}
