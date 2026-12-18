@@ -79,6 +79,12 @@ export function SidebarMenuGroups({
         ) : (
           <Link to='/rss' search={id ? { feed: id } : {}} onClick={closeMobile} />
         )
+      case 'image':
+        return onVideo ? (
+          <FullPageLink href={id ? '/images/history' : '/images'} onClick={closeMobile} />
+        ) : (
+          <Link to={id ? '/images/history' : '/images'} onClick={closeMobile} />
+        )
       case 'novels':
         if (onVideo) {
           return <FullPageLink href={id ? `/novels/${id}` : '/novels'} onClick={closeMobile} />

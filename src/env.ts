@@ -7,6 +7,8 @@ export default defineEnv({
   BETTER_AUTH_URL: url().default('https://nav.langliu1216.workers.dev'),
   // MCP 服务的 Bearer Token
   MCP_TOKEN: string(),
+  // 火山方舟 API Key，用于 Seedream 生图；不配置时生图页提示未配置
+  ARK_API_KEY: string().optional(),
   // 影视导航的统计脚本，不配置就不注入
   GOOGLE_ANALYTICS_ID: string().optional(),
   GOOGLE_TAG_MANAGER_ID: string().optional(),

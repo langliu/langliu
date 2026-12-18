@@ -1,0 +1,59 @@
+import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
+
+import { authMiddleware } from '~/auth/session'
+
+import {
+  generateOptionsSchema,
+  promptMax,
+  referenceImageLimit,
+  referenceImageSchema,
+} from './model'
+
+const generateInput = generateOptionsSchema.extend({
+  prompt: z
+    .string()
+    .trim()
+    .min(1, '请填写画面描述')
+    .max(promptMax, `画面描述不能超过 ${promptMax} 字`),
+  images: z
+    .array(referenceImageSchema)
+    .max(referenceImageLimit, `参考图最多 ${referenceImageLimit} 张`)
+    .default([]),
+})
+
+const idInput = z.object({ id: z.string().min(1) })
+
+export const listImages = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .handler(async ({ context: { db, ownerId } }) => {
+    const [{ loadGallery }, { isArkConfigured }] = await Promise.all([
+      import('./store.server'),
+      import('./seedream.server'),
+    ])
+    const images = await loadGallery(db, ownerId)
+    return { images, configured: isArkConfigured() }
+  })
+
+export type GeneratedImage = Awaited<ReturnType<typeof listImages>>['images'][number]
+
+export const generateImage = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator((data: unknown) => {
+    const parsed = generateInput.safeParse(data)
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? '生成参数不合法')
+    return parsed.data
+  })
+  .handler(async ({ context: { db, ownerId }, data }) => {
+    const { createImage } = await import('./store.server')
+    return (await createImage(db, ownerId, data)).record
+  })
+
+export const deleteImage = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator(idInput)
+  .handler(async ({ context: { db, ownerId }, data }) => {
+    const { removeImage } = await import('./store.server')
+    await removeImage(db, ownerId, data.id)
+    return {}
+  })

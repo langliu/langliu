@@ -8,6 +8,8 @@ import {
   MapIcon,
   PanelsTopLeft,
   Rss,
+  History,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -28,6 +30,7 @@ export const apps = [
     authOnly: true,
   },
   { key: 'rss', label: 'RSS 订阅', icon: Rss, authOnly: true },
+  { key: 'image', label: 'AI 生图', icon: Sparkles, authOnly: true },
   {
     key: 'video',
     label: '影视导航',
@@ -45,6 +48,7 @@ export type SidebarData = {
   novels: NovelSummary[]
   projects?: { id: string; name: string; taskCount: number }[]
   rss?: { feeds: Pick<RssFeedSummary, 'id' | 'title' | 'articleCount'>[]; articles: number }
+  imageCount?: number
 }
 
 export function currentApp(pathname: string): AppKey {
@@ -52,6 +56,7 @@ export function currentApp(pathname: string): AppKey {
   if (pathname === '/video') return 'video'
   if (pathname === '/plan') return 'plan'
   if (pathname.startsWith('/rss')) return 'rss'
+  if (pathname.startsWith('/images')) return 'image'
   return 'nav'
 }
 
@@ -79,7 +84,7 @@ function selected(items: { id: string }[], value: string | null) {
 /** 只为当前预览的应用生成菜单。预览另一个应用不触发页面数据请求。 */
 export function getAppMenu(
   app: AppKey,
-  { board, novels, projects = [], rss }: SidebarData,
+  { board, novels, projects = [], rss, imageCount }: SidebarData,
   { pathname, searchStr, hash }: { pathname: string; searchStr: string; hash: string },
 ): AppMenu {
   const search = new URLSearchParams(searchStr)
@@ -149,6 +154,14 @@ export function getAppMenu(
         selectedId: selected(feeds, search.get('feed')),
       }
     }
+    case 'image':
+      return {
+        subtitle: 'Seedream 5.5',
+        all: { label: '生成结果', icon: Sparkles },
+        groupLabel: '图库',
+        items: [{ id: 'history', label: '历史任务', count: imageCount, icon: History }],
+        selectedId: pathname === '/images/history' ? 'history' : undefined,
+      }
     case 'video':
       return {
         subtitle: `${videoChannels.length} 个频道 · ${totalResources} 项资源`,

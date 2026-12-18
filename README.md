@@ -9,11 +9,13 @@
 | `/read`        | 阅读页：需登录。目录、上下章、字号、记住阅读进度                                                                                                                                                                     |
 | `/plan`        | 项目管理：需登录；个人项目、分组任务列表和看板，支持优先级与截止日期                                                                                                                                                 |
 | `/rss`         | RSS 阅读器：需登录。订阅 RSS / Atom 源，站内聚合标题和摘要，支持站内阅读全文（源未提供全文时跳原文），每日北京时间 06:00 自动定时同步                                                                                |
+| `/images`      | AI 生图：需登录。接入火山方舟 Seedream 5.5，输入描述生成图片，可选图片比例（自动或 8 种预设，MCP 参数 `aspectRatio`）、分辨率（1K/1.5K/2K）、输出格式（PNG/JPG）、背景（自动/透明/不透明）、水印，可附参考图做图生图；生成结果在右侧大图查看，历史任务在 `/images/history` 以瀑布流浏览；结果存入 R2 并按账号保留历史 |
 | `/video`       | 影视导航：公开的静态资源目录                                                                                                                                                                                         |
-| `/mcp`         | 个人导航、项目管理和小说的 MCP 工具，Bearer Token 鉴权                                                                                                                                                               |
-| `/covers/$key` | 上传封面图片的读取出口（R2）                                                                                                                                                                                         |
+| `/mcp`         | 个人导航、项目管理、小说和 AI 生图的 MCP 工具，Bearer Token 鉴权                                                                                                                                                               |
+| `/covers/$key` | 上传封面图片的读取出口（R2）
+| `/images/$key` | 生成图片的读取出口（R2）                                                                                                                                                                                         |
 
-个人导航、小说、项目管理和 RSS 共用登录后的侧栏。影视导航独立加载可选统计脚本，与其他应用之间使用整页跳转。项目和任务按账号隔离，删除项目会同时删除其中的任务。
+个人导航、小说、项目管理、RSS 和 AI 生图共用登录后的侧栏。影视导航独立加载可选统计脚本，与其他应用之间使用整页跳转。项目和任务按账号隔离，删除项目会同时删除其中的任务。
 
 项目工作台支持任务编号、可分享的详情链接、标签、一级子任务和同项目的关联。在看板中拖动卡片手柄到另一列可改状态，触屏或键盘可用状态下拉。任务可指定同项目的前置任务；前置任务未全部完成时标记为「受阻」，不限制手动调整状态。任务描述支持富文本排版。在工作台按 `C` 新建任务，打开详情后按 `E` 编辑。
 
@@ -28,6 +30,7 @@ src/
     novels/      小说：书架、编辑、阅读、导入（import/）
     plan/        项目管理：工作台、任务、关联和依赖
     rss/         订阅阅读：抓取、解析、清洗和增量同步
+    image/       AI 生图：提示词、参考图、Seedream 调用和图库
     video/       公开影视导航：资源目录、频道、图标和可选统计
   auth/          登录表单、better-auth、会话与鉴权中间件
   components/    通用组件（ui/ 为 shadcn/ui）
@@ -49,7 +52,7 @@ void.config.ts   Worker 名、D1 和 R2 绑定
 ## 本地
 
 ```bash
-# 在根目录创建 .env，键名见 src/env.ts（BETTER_AUTH_SECRET / BETTER_AUTH_URL / MCP_TOKEN）
+# 在根目录创建 .env，键名见 src/env.ts（BETTER_AUTH_SECRET / BETTER_AUTH_URL / MCP_TOKEN，可选 ARK_API_KEY）
 pnpm install
 pnpm db:migrate:local
 pnpm dev
@@ -75,6 +78,8 @@ pnpm deploy             # = void deploy --platform cloudflare
 ```bash
 pnpm exec void secret put BETTER_AUTH_SECRET
 pnpm exec void secret put MCP_TOKEN
+# 可选：AI 生图
+pnpm exec void secret put ARK_API_KEY
 ```
 
 回滚：`pnpm exec void project rollback`（或 `wrangler rollback --name nav`）。
@@ -83,7 +88,7 @@ pnpm exec void secret put MCP_TOKEN
 
 `/mcp` 提供无状态 Streamable HTTP 的 MCP 服务，用 Bearer Token 鉴权（对应 secret `MCP_TOKEN`）。
 
-支持导航分类和收藏、项目与任务管理、小说与章节管理。项目管理工具操作首个注册账号的工作台，不读取浏览器会话。完整工具列表可通过 `tools/list` 查看。
+支持导航分类和收藏、项目与任务管理、小说与章节管理、AI 生图（`generate_image`，返回图片内容）。项目管理和生图工具操作首个注册账号的工作台，不读取浏览器会话。完整工具列表可通过 `tools/list` 查看。
 
 MCP 客户端配置（例如 Claude Code / Cursor）：
 
@@ -100,6 +105,16 @@ MCP 客户端配置（例如 Claude Code / Cursor）：
 ```
 
 本地开发时 Token 读根目录 `.env` 里的 `MCP_TOKEN`。
+
+## AI 生图（可选）
+
+设置 `ARK_API_KEY`（火山方舟 API Key）后，`/images` 可用 Seedream 5.5 生图，结果存入 R2 的 `images/` 目录，通过 `/images/$key` 按账号私有读取。不设置时页面提示未配置，不影响其他功能。
+
+```bash
+pnpm exec void secret put ARK_API_KEY
+```
+
+本地开发时写进根目录 `.env`。
 
 ## 影视导航的统计（可选）
 
