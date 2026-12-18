@@ -4,7 +4,7 @@ import { defineEnv, string, url } from 'void/env'
 export default defineEnv({
   // better-auth 的签名密钥与站点地址；地址走代码默认，本地用 .env 覆盖成 localhost
   BETTER_AUTH_SECRET: string(),
-  BETTER_AUTH_URL: url().default('https://nav.langliu1216.workers.dev'),
+  BETTER_AUTH_URL: url().default('https://console.liulang.si'),
   // MCP 服务的 Bearer Token
   MCP_TOKEN: string(),
   // 火山方舟 API Key，用于 Seedream 生图；不配置时生图页提示未配置

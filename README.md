@@ -97,7 +97,7 @@ MCP 客户端配置（例如 Claude Code / Cursor）：
   "mcpServers": {
     "nav": {
       "type": "http",
-      "url": "https://nav.langliu1216.workers.dev/mcp",
+      "url": "https://console.liulang.si/mcp",
       "headers": { "Authorization": "Bearer <MCP_TOKEN>" }
     }
   }

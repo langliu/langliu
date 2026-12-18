@@ -12,9 +12,10 @@ export default defineConfig({
     name: 'nav',
     // 站点只走 workers.dev 子域，没有自定义路由；这三项原本由面板管理，
     // Void 接管发布前要求显式声明
-    workers_dev: true,
+    // 自定义域名 console.liulang.si（域名已托管在同一 Cloudflare 账号）；workers.dev 地址停用
+    workers_dev: false,
     preview_urls: true,
-    routes: [],
+    routes: [{ pattern: 'console.liulang.si', custom_domain: true }],
     d1_databases: [
       {
         binding: 'DB',
