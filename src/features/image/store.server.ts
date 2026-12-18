@@ -1,11 +1,13 @@
 import { generatedImage } from '@schema'
 import { and, desc, eq } from 'drizzle-orm'
 
+import { resolveApiKeys } from '~/lib/api-keys.server'
 import type { Database } from '~/lib/db.server'
 import { imageExtensionFromBytes, imageMimeForExt } from '~/lib/image-format'
 import { getImageBucket } from '~/lib/storage.server'
 
-import { imageObjectKey, seedreamModel, type GenerateOptions } from './model'
+import { generateWithBailian } from './bailian.server'
+import { imageObjectKey, imageModels, type GenerateOptions } from './model'
 import { generateWithSeedream } from './seedream.server'
 
 const LIST_LIMIT = 200
@@ -26,7 +28,20 @@ export async function createImage(
 ) {
   const bucket = getImageBucket()
   if (!bucket) throw new Error('图片存储未配置。')
-  const { bytes, resolution } = await generateWithSeedream(input)
+  const { provider } = imageModels[input.model]
+  const keys = await resolveApiKeys(db)
+  const apiKey = provider === 'bailian' ? keys.bailian_api_key : keys.ark_api_key
+  if (!apiKey) {
+    throw new Error(
+      provider === 'bailian'
+        ? '未配置阿里百炼 API Key，请到设置页填写。'
+        : '未配置火山方舟 API Key，请到设置页填写。',
+    )
+  }
+  const { bytes, resolution } =
+    provider === 'bailian'
+      ? await generateWithBailian({ ...input, apiKey })
+      : await generateWithSeedream({ ...input, apiKey })
   const ext = imageExtensionFromBytes(bytes)
   if (!ext) throw new Error('生图服务返回了无法识别的图片数据。')
   const id = `${crypto.randomUUID()}.${ext}`
@@ -41,7 +56,7 @@ export async function createImage(
       prompt: input.prompt,
       size: input.size,
       resolution: resolution ?? '',
-      model: seedreamModel,
+      model: input.model,
       createdAt: new Date(),
     })
     .returning()

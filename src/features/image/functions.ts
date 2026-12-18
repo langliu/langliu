@@ -27,12 +27,15 @@ const idInput = z.object({ id: z.string().min(1) })
 export const listImages = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
   .handler(async ({ context: { db, ownerId } }) => {
-    const [{ loadGallery }, { isArkConfigured }] = await Promise.all([
+    const [{ loadGallery }, { resolveApiKeys }] = await Promise.all([
       import('./store.server'),
-      import('./seedream.server'),
+      import('~/lib/api-keys.server'),
     ])
-    const images = await loadGallery(db, ownerId)
-    return { images, configured: isArkConfigured() }
+    const [images, keys] = await Promise.all([loadGallery(db, ownerId), resolveApiKeys(db)])
+    return {
+      images,
+      providers: { ark: Boolean(keys.ark_api_key), bailian: Boolean(keys.bailian_api_key) },
+    }
   })
 
 export type GeneratedImage = Awaited<ReturnType<typeof listImages>>['images'][number]

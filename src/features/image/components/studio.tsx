@@ -34,18 +34,22 @@ import { cn } from '~/lib/utils'
 
 import { deleteImage, generateImage, type GeneratedImage } from '../functions'
 import {
+  bailianImageSize,
   imageBackgrounds,
   imageDimensions,
   imageFormats,
+  imageModelIds,
+  imageModelLabel,
+  imageModels,
   imageRatios,
   imageSizes,
   promptMax,
   referenceImageAccept,
   referenceImageLimit,
   referenceImageMaxBytes,
-  seedreamModel,
   type ImageBackground,
   type ImageFormat,
+  type ImageModelId,
   type ImageRatio,
   type ImageSize,
 } from '../model'
@@ -54,6 +58,7 @@ type ReferenceImage = { name: string; dataUrl: string }
 
 const referenceMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const sizeItems = Object.fromEntries(imageSizes.map((size) => [size, size]))
+const modelItems = Object.fromEntries(imageModelIds.map((id) => [id, imageModels[id].label]))
 const formatItems: Record<ImageFormat, string> = { png: 'PNG', jpeg: 'JPG' }
 const backgroundItems: Record<ImageBackground, string> = {
   auto: '自动判断',
@@ -97,15 +102,16 @@ function readDataUrl(file: File) {
 
 export function ImageStudio({
   images,
-  configured,
+  providers,
 }: {
   images: GeneratedImage[]
-  configured: boolean
+  providers: { ark: boolean; bailian: boolean }
 }) {
   const generate = useServerFn(generateImage)
   const remove = useServerFn(deleteImage)
   const router = useRouter()
   const [prompt, setPrompt] = useState('')
+  const [model, setModel] = useState<ImageModelId>('seedream-5-5')
   const [ratio, setRatio] = useState<ImageRatio>('auto')
   const [size, setSize] = useState<ImageSize>('2K')
   const [outputFormat, setOutputFormat] = useState<ImageFormat>('png')
@@ -144,6 +150,7 @@ export function ImageStudio({
       const record = await generate({
         data: {
           prompt,
+          model,
           aspectRatio: ratio,
           size,
           outputFormat,
@@ -184,12 +191,16 @@ export function ImageStudio({
 
   function reuse(image: GeneratedImage) {
     setPrompt(image.prompt)
+    if (imageModelIds.includes(image.model as ImageModelId)) setModel(image.model as ImageModelId)
     const previousRatio = aspectRatio(image.resolution)
     setRatio(imageRatios.find((item) => item === previousRatio) ?? 'auto')
     setSize(imageSizes.find((item) => item === image.size) ?? '2K')
   }
 
-  const canGenerate = configured && !pending && prompt.trim().length > 0
+  // 百炼模型固定输出 PNG，分辨率按比例换算，不提供格式/背景选项
+  const isArk = imageModels[model].provider === 'ark'
+  const providerConfigured = providers[imageModels[model].provider]
+  const canGenerate = providerConfigured && !pending && prompt.trim().length > 0
   const cost = estimateCost(size, references.length)
 
   return (
@@ -211,12 +222,39 @@ export function ImageStudio({
                   onChange={(event) => setPrompt(event.target.value)}
                 />
               </div>
+              <div className='space-y-2'>
+                <Label>模型</Label>
+                <Select<ImageModelId>
+                  value={model}
+                  onValueChange={(value) => value && setModel(value)}
+                  items={modelItems}
+                >
+                  <SelectTrigger className='w-full'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {imageModelIds.map((id) => (
+                      <SelectItem
+                        key={id}
+                        value={id}
+                        disabled={!providers[imageModels[id].provider]}
+                      >
+                        {imageModels[id].label}
+                        {providers[imageModels[id].provider] ? '' : '（未配置）'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <fieldset className='space-y-2'>
                 <legend className='flex w-full items-center justify-between text-sm font-medium'>
                   图片比例
                   {ratio !== 'auto' && (
                     <span className='text-xs font-normal text-muted-foreground tabular-nums'>
-                      {imageDimensions[ratio][size].replace('x', ' × ')}
+                      {(isArk
+                        ? imageDimensions[ratio][size]
+                        : (bailianImageSize(ratio, size) ?? '由模型判断')
+                      ).replace(/[*x]/, ' × ')}
                     </span>
                   )}
                 </legend>
@@ -280,7 +318,7 @@ export function ImageStudio({
                     onValueChange={(value) => value && setOutputFormat(value)}
                     items={formatItems}
                   >
-                    <SelectTrigger className='w-full'>
+                    <SelectTrigger className='w-full' disabled={!isArk}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -308,7 +346,7 @@ export function ImageStudio({
                     }}
                     items={backgroundItems}
                   >
-                    <SelectTrigger className='w-full'>
+                    <SelectTrigger className='w-full' disabled={!isArk}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -324,6 +362,12 @@ export function ImageStudio({
               {background === 'transparent' ? (
                 <p className='text-xs text-muted-foreground'>
                   透明背景只支持 PNG，输出格式已自动切换。
+                </p>
+              ) : null}
+              {!isArk ? (
+                <p className='text-xs text-muted-foreground'>
+                  百炼模型固定输出 PNG；分辨率按比例换算（千问图像 3.0 Pro 支持 512²–2048²
+                  像素），格式与背景选项不可用。
                 </p>
               ) : null}
               <div className='flex items-center justify-between'>
@@ -378,9 +422,9 @@ export function ImageStudio({
                   </ul>
                 ) : null}
               </div>
-              {!configured ? (
+              {!(providers.ark || providers.bailian) ? (
                 <p className='text-sm text-muted-foreground'>
-                  尚未配置 ARK_API_KEY，暂时无法生成图片。
+                  尚未配置 ARK_API_KEY 或 BAILIAN_API_KEY，暂时无法生成图片。
                 </p>
               ) : null}
               {error ? (
@@ -406,21 +450,27 @@ export function ImageStudio({
                     className='w-full bg-brand text-brand-foreground tabular-nums hover:bg-brand/90'
                   >
                     {pending ? <Loader2 className='animate-spin' /> : null}
-                    {pending ? '生成中，通常需要十几秒…' : `生成图片 · 约 ${cost.total}`}
+                    {pending
+                      ? '生成中，通常需要十几秒…'
+                      : isArk
+                        ? `生成图片 · 约 ${cost.total}`
+                        : '生成图片'}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent className='flex-col items-stretch p-3 tabular-nums'>
-                  <span className='flex justify-between gap-6'>
-                    生成费用（{size}）<span>{cost.output}</span>
-                  </span>
-                  <span className='flex justify-between gap-6'>
-                    参考图（{references.length} 张）<span>{cost.references}</span>
-                  </span>
-                  <span className='flex justify-between border-t border-current/20 pt-1.5 font-medium'>
-                    单张预估<span>{cost.total}</span>
-                  </span>
-                  <span className='opacity-75'>按公开单价估算，以实际账单为准</span>
-                </TooltipContent>
+                {isArk ? (
+                  <TooltipContent className='flex-col items-stretch p-3 tabular-nums'>
+                    <span className='flex justify-between gap-6'>
+                      生成费用（{size}）<span>{cost.output}</span>
+                    </span>
+                    <span className='flex justify-between gap-6'>
+                      参考图（{references.length} 张）<span>{cost.references}</span>
+                    </span>
+                    <span className='flex justify-between border-t border-current/20 pt-1.5 font-medium'>
+                      单张预估<span>{cost.total}</span>
+                    </span>
+                    <span className='opacity-75'>按公开单价估算，以实际账单为准</span>
+                  </TooltipContent>
+                ) : null}
               </Tooltip>
             </form>
           </CardContent>
@@ -549,7 +599,7 @@ export function ImageHistory({ images }: { images: GeneratedImage[] }) {
                   <dl className='grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 py-4 text-sm md:py-6'>
                     <dt className='text-neutral-400'>模型</dt>
                     <dd className='text-right font-medium wrap-anywhere'>
-                      {preview.model === seedreamModel ? 'Seedream 5.5' : preview.model}
+                      {imageModelLabel(preview.model)}
                     </dd>
                     <dt className='text-neutral-400'>尺寸</dt>
                     <dd className='text-right font-mono text-xs text-neutral-200'>

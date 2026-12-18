@@ -18,6 +18,7 @@ import { Route as AuthAppRouteImport } from './routes/_auth/_app'
 import { Route as AuthImagesRouteImport } from './routes/_auth/images'
 import { Route as AuthPlanRouteImport } from './routes/_auth/plan'
 import { Route as AuthRssRouteImport } from './routes/_auth/rss'
+import { Route as AuthSettingsRouteImport } from './routes/_auth/settings'
 import { Route as ApiNovelProgressRouteImport } from './routes/api/novel-progress'
 import { Route as CoversKeyRouteImport } from './routes/covers.$key'
 import { Route as ImagesKeyRouteImport } from './routes/images.$key'
@@ -78,6 +79,11 @@ const AuthPlanRoute = AuthPlanRouteImport.update({
 const AuthRssRoute = AuthRssRouteImport.update({
   id: '/rss',
   path: '/rss',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthSettingsRoute = AuthSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AuthRoute,
 } as any)
 const ApiNovelProgressRoute = ApiNovelProgressRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/images': typeof AuthImagesRouteWithChildren
   '/plan': typeof AuthPlanRoute
   '/rss': typeof AuthRssRoute
+  '/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
@@ -210,6 +217,7 @@ export interface FileRoutesByTo {
   '/video': typeof VideoRoute
   '/plan': typeof AuthPlanRoute
   '/rss': typeof AuthRssRoute
+  '/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/_auth/images': typeof AuthImagesRouteWithChildren
   '/_auth/plan': typeof AuthPlanRoute
   '/_auth/rss': typeof AuthRssRoute
+  '/_auth/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/images'
     | '/plan'
     | '/rss'
+    | '/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
@@ -292,6 +302,7 @@ export interface FileRouteTypes {
     | '/video'
     | '/plan'
     | '/rss'
+    | '/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '/_auth/images'
     | '/_auth/plan'
     | '/_auth/rss'
+    | '/_auth/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
@@ -414,6 +426,13 @@ declare module '@tanstack/react-router' {
       path: '/rss'
       fullPath: '/rss'
       preLoaderRoute: typeof AuthRssRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/settings': {
+      id: '/_auth/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthSettingsRouteImport
       parentRoute: typeof AuthRoute
     }
     '/api/novel-progress': {
@@ -621,6 +640,7 @@ interface AuthRouteChildren {
   AuthImagesRoute: typeof AuthImagesRouteWithChildren
   AuthPlanRoute: typeof AuthPlanRoute
   AuthRssRoute: typeof AuthRssRoute
+  AuthSettingsRoute: typeof AuthSettingsRoute
   AuthReadNovelIdRoute: typeof AuthReadNovelIdRouteWithChildren
 }
 
@@ -629,6 +649,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthImagesRoute: AuthImagesRouteWithChildren,
   AuthPlanRoute: AuthPlanRoute,
   AuthRssRoute: AuthRssRoute,
+  AuthSettingsRoute: AuthSettingsRoute,
   AuthReadNovelIdRoute: AuthReadNovelIdRouteWithChildren,
 }
 

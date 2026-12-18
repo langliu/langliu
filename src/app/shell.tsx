@@ -1,5 +1,5 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
-import { ArrowRight, Command, LogIn, LogOut } from 'lucide-react'
+import { ArrowRight, Command, LogIn, LogOut, Settings } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState, useSyncExternalStore } from 'react'
 
 import { authClient } from '~/auth/client'
@@ -296,6 +296,21 @@ function AppSidebar(data: SidebarData) {
                     {email}
                   </p>
                 </div>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Link
+                        to='/settings'
+                        aria-label='设置'
+                        onClick={closeMobile}
+                        className='flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/75 transition-colors hover:bg-white/10 hover:text-foreground'
+                      />
+                    }
+                  >
+                    <Settings className='size-3.5' />
+                  </TooltipTrigger>
+                  <TooltipContent side='top'>设置</TooltipContent>
+                </Tooltip>
                 <Tooltip>
                   <TooltipTrigger
                     render={

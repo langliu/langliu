@@ -64,6 +64,13 @@
       "when": 1797580072000,
       "tag": "0009_image",
       "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797592569742,
+      "tag": "0010_settings",
+      "breakpoints": true
     }
   ]
 }

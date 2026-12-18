@@ -34,13 +34,57 @@ export const imageDimensions = {
   '21:9': { '1K': '1568x672', '1.5K': '2352x1008', '2K': '3136x1344' },
 } satisfies Record<ImageRatio, Record<ImageSize, string>>
 
+/** qwen-image-3.0-pro：总像素 512²–2048²，不传 size 时由模型自动推荐 */
+const bailianSizeBudget: Record<ImageSize, number> = {
+  '1K': 1024 * 1024,
+  '1.5K': 1536 * 1536,
+  '2K': 2048 * 2048,
+}
+
+/** 按比例把面积对齐到所选分辨率档位，边长取 8 的倍数并保持不超过预算 */
+export function bailianImageSize(ratio: ImageRatio, size: ImageSize = '2K') {
+  const [w, h] = ratio === 'auto' ? [1, 1] : ratio.split(':').map(Number)
+  if (!w || !h) return null
+  const scale = Math.sqrt(bailianSizeBudget[size] / (w * h))
+  const snap = (value: number) => Math.max(8, Math.round(value / 8) * 8)
+  let width = snap(w * scale)
+  let height = snap(h * scale)
+  const budget = bailianSizeBudget[size]
+  while (width * height > budget) {
+    if (width >= height) width -= 8
+    else height -= 8
+  }
+  return `${width}*${height}`
+}
+
 export const imageFormats = ['png', 'jpeg'] as const
 export type ImageFormat = (typeof imageFormats)[number]
 export const imageBackgrounds = ['auto', 'transparent', 'opaque'] as const
 export type ImageBackground = (typeof imageBackgrounds)[number]
-/** 生图参数，页面表单、MCP 工具和方舟调用共用；字段名用驼峰，调接口时再转下划线。 */
+
+export const imageModelIds = [
+  'seedream-5-5',
+  'qwen-image-3.0-pro',
+  'wan2.7-image',
+  'wan2.7-image-pro',
+] as const
+export type ImageModelId = (typeof imageModelIds)[number]
+export const imageModels: Record<ImageModelId, { provider: 'ark' | 'bailian'; label: string }> = {
+  'seedream-5-5': { provider: 'ark', label: 'Seedream 5.5' },
+  'qwen-image-3.0-pro': { provider: 'bailian', label: '千问图像 3.0 Pro' },
+  'wan2.7-image': { provider: 'bailian', label: '万相 2.7' },
+  'wan2.7-image-pro': { provider: 'bailian', label: '万相 2.7 Pro' },
+}
+/** 历史记录里存过方舟原始模型 id，展示时映射回统一标签。 */
+export function imageModelLabel(model: string) {
+  if (model === seedreamModel) return imageModels['seedream-5-5'].label
+  return imageModels[model as ImageModelId]?.label ?? model
+}
+
+/** 生图参数，页面表单、MCP 工具和生图接口共用；字段名用驼峰，调接口时再转下划线。 */
 export const generateOptionsSchema = z
   .object({
+    model: z.enum(imageModelIds).default('seedream-5-5'),
     aspectRatio: z.enum(imageRatios).default('auto'),
     size: z.enum(imageSizes).default(defaultImageSize),
     outputFormat: z.enum(imageFormats).default('png'),

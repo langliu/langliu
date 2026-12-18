@@ -9,6 +9,8 @@ import {
   defaultImageSize,
   imageBackgrounds,
   imageFormats,
+  imageModelIds,
+  imageModels,
   imageRatios,
   imageSizes,
   promptMax,
@@ -31,9 +33,15 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
     {
       title: 'AI 生图',
       description:
-        '用 Seedream 5.5 按文字描述生成图片，可附参考图做图生图。图片保存到图库，并以图片内容返回。',
+        '按文字描述生成图片（支持 Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，并以图片内容返回。',
       inputSchema: {
         prompt: z.string().trim().min(1).max(promptMax),
+        model: z
+          .enum(imageModelIds)
+          .default('seedream-5-5')
+          .describe(
+            `生图模型，默认 seedream-5-5。可选：${imageModelIds.map((id) => `${id}（${imageModels[id].label}）`).join('、')}`,
+          ),
         aspectRatio: z.enum(imageRatios).default('auto').describe('图片宽高比，默认由模型判断'),
         size: z.enum(imageSizes).default(defaultImageSize).describe('分辨率档位，默认 2K'),
         outputFormat: z.enum(imageFormats).default('png').describe('输出格式 png / jpeg，默认 png'),
@@ -49,7 +57,7 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
           .describe('参考图：http(s) 链接或 data URL'),
       },
     },
-    async ({ prompt, aspectRatio, size, outputFormat, background, watermark, image }) => {
+    async ({ prompt, model, aspectRatio, size, outputFormat, background, watermark, image }) => {
       try {
         const ownerId = await firstUserId(db)
         if (!ownerId) {
@@ -57,6 +65,7 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
         }
         const { record, bytes, contentType } = await createImage(db, ownerId, {
           prompt,
+          model,
           aspectRatio,
           size,
           outputFormat,

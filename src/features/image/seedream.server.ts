@@ -1,12 +1,6 @@
-import { env } from 'void/env'
-
 import { imageDimensions, seedreamModel, type GenerateOptions } from './model'
 
 type ArkImageResponse = { data: { url?: string; size?: string }[] }
-
-export function isArkConfigured() {
-  return Boolean(env.ARK_API_KEY)
-}
 
 async function arkErrorMessage(response: Response) {
   const text = await response.text()
@@ -18,17 +12,17 @@ async function arkErrorMessage(response: Response) {
   }
 }
 
-/** 调用火山方舟 Seedream 生图接口，返回图片字节与实际尺寸。 */
+/** 调用火山方舟 Seedream 生图接口，返回图片字节与实际尺寸。apiKey 由调用方解析（设置页优先于环境变量）。 */
 export async function generateWithSeedream(
-  input: GenerateOptions & { prompt: string; images?: string[] },
+  input: GenerateOptions & { prompt: string; images?: string[]; apiKey: string },
 ) {
-  if (!env.ARK_API_KEY) throw new Error('未配置 ARK_API_KEY，无法生成图片。')
+  if (!input.apiKey) throw new Error('未配置火山方舟 API Key，请到设置页填写。')
   const images = input.images ?? []
   const response = await fetch('https://ark.cn-beijing.volces.com/api/v3/images/generations', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${env.ARK_API_KEY}`,
+      authorization: `Bearer ${input.apiKey}`,
     },
     body: JSON.stringify({
       model: seedreamModel,
