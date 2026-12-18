@@ -14,29 +14,37 @@ export const novel = sqliteTable('novel', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 })
 
-export const novelVolume = sqliteTable('novel_volume', {
-  id: text('id').primaryKey(),
-  novelId: text('novel_id')
-    .notNull()
-    .references(() => novel.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-})
+export const novelVolume = sqliteTable(
+  'novel_volume',
+  {
+    id: text('id').primaryKey(),
+    novelId: text('novel_id')
+      .notNull()
+      .references(() => novel.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('novel_volume_novel_idx').on(table.novelId, table.sortOrder)],
+)
 
 // volumeId 为空表示这一章没有分卷；sortOrder 只在同一小说的同一组（未分卷或某一卷）内比较
-export const novelChapter = sqliteTable('novel_chapter', {
-  id: text('id').primaryKey(),
-  novelId: text('novel_id')
-    .notNull()
-    .references(() => novel.id, { onDelete: 'cascade' }),
-  volumeId: text('volume_id').references(() => novelVolume.id, { onDelete: 'set null' }),
-  title: text('title').notNull(),
-  content: text('content').notNull().default(''),
-  wordCount: integer('word_count').notNull().default(0),
-  sortOrder: integer('sort_order').notNull().default(0),
-  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
-})
+export const novelChapter = sqliteTable(
+  'novel_chapter',
+  {
+    id: text('id').primaryKey(),
+    novelId: text('novel_id')
+      .notNull()
+      .references(() => novel.id, { onDelete: 'cascade' }),
+    volumeId: text('volume_id').references(() => novelVolume.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    content: text('content').notNull().default(''),
+    wordCount: integer('word_count').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+  },
+  (table) => [index('novel_chapter_novel_idx').on(table.novelId, table.sortOrder)],
+)
 
 export const novelReadingProgress = sqliteTable(
   'novel_reading_progress',
