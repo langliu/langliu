@@ -9,13 +9,14 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog'
 
-/** 删除类的二次确认。open 由调用方控制，确认后由调用方决定何时关闭。 */
+/** 删除等操作的二次确认。open 由调用方控制，确认后由调用方决定何时关闭。 */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   confirmLabel = '删除',
+  tone = 'danger',
   pending = false,
   onConfirm,
 }: {
@@ -24,6 +25,8 @@ export function ConfirmDialog({
   title: string
   description: string
   confirmLabel?: string
+  /** danger 用红色确认按钮，default 用普通主按钮 */
+  tone?: 'danger' | 'default'
   pending?: boolean
   onConfirm: () => void
 }) {
@@ -36,7 +39,11 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction variant='destructive' onClick={onConfirm} disabled={pending}>
+          <AlertDialogAction
+            variant={tone === 'danger' ? 'destructive' : 'default'}
+            onClick={onConfirm}
+            disabled={pending}
+          >
             {pending ? '处理中…' : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

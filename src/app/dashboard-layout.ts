@@ -1,7 +1,7 @@
 export const sections = {
   tasks: '今日任务',
   reading: '继续阅读',
-  rss: '最新订阅',
+  rss: '未读订阅',
   sites: '常用站点',
   images: '最近创作',
 }

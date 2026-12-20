@@ -14,7 +14,7 @@
     "db:migrate:remote": "void db migrate --remote",
     "prepare": "vp config",
     "typecheck": "void prepare && tsc --noEmit",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --import ./tests/helpers/ts-import.mjs --test tests/*.test.ts",
     "lint": "vp lint",
     "check": "vp check",
     "format": "vp fmt"

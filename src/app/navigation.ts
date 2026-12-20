@@ -49,7 +49,7 @@ export type SidebarData = {
   board: NavCategory[]
   novels: NovelSummary[]
   projects?: { id: string; name: string; taskCount: number }[]
-  rss?: { feeds: Pick<RssFeedSummary, 'id' | 'title' | 'articleCount'>[]; articles: number }
+  rss?: { feeds: Pick<RssFeedSummary, 'id' | 'title' | 'unreadCount'>[]; unread: number }
   imageCount?: number
 }
 
@@ -154,14 +154,14 @@ export function getAppMenu(
     case 'rss': {
       const feeds = rss?.feeds ?? []
       return {
-        subtitle: rss ? `${feeds.length} 个订阅源 · ${rss.articles} 篇文章` : '聚合外站更新',
-        all: { label: '全部文章', count: rss?.articles, icon: Rss },
+        subtitle: rss ? `${feeds.length} 个订阅源 · ${rss.unread} 篇未读` : '聚合外站更新',
+        all: { label: '全部文章', icon: Rss },
         groupLabel: '我的订阅源',
-        items: feeds.map(({ id, title, articleCount }) => ({
+        items: feeds.map(({ id, title, unreadCount }) => ({
           id,
           title,
           label: title,
-          count: articleCount,
+          count: unreadCount,
         })),
         selectedId: selected(feeds, search.get('feed')),
       }

@@ -6,7 +6,7 @@ import type { Database } from '../../lib/db.server'
 import { fetchParsedFeed } from './fetch.server'
 import type { ParsedArticle, ParsedFeed } from './parse.server'
 import { sanitizeArticleContent } from './sanitize.server'
-import { requireOwnedFeed } from './store.server'
+import { nowSeconds, requireOwnedFeed } from './store.server'
 
 // D1 单条 SQL 最多 100 个绑定参数；rss_article 每行 9 列，每批最多 10 行（90 个参数）
 const ARTICLE_INSERT_CHUNK_SIZE = 10
@@ -22,11 +22,6 @@ type SyncFeedsResult = {
   imported: number
   failed: number
   total: number
-}
-
-/** 与 Drizzle SQLite integer(mode: 'timestamp') 对齐到整秒，便于精确比对 */
-function nowSeconds(): Date {
-  return new Date(Math.floor(Date.now() / 1000) * 1000)
 }
 
 function chunkArray<T>(items: T[], size: number): T[][] {

@@ -52,7 +52,8 @@ const more = 'flex items-center gap-1 text-xs text-muted-foreground hover:text-f
 function Dashboard() {
   const { email, ownerId, navHome } = Route.useRouteContext()
   const { board, novels } = useLoaderData({ from: '/_auth/_app' })
-  const { tasks, articles, images, today, hour, siteScores } = Route.useLoaderData()
+  const { tasks, articles, unread, feedCount, images, today, hour, siteScores } =
+    Route.useLoaderData()
   const [layout, setLayout] = useState(() => readLayout(ownerId, navHome))
   const [editing, setEditing] = useState(false)
   const sites = frequentSites(board, siteScores)
@@ -141,11 +142,11 @@ function Dashboard() {
     rss: {
       link: (
         <Link className={more} to='/rss'>
-          全部文章
+          {unread > 0 ? `${unread} 篇未读` : '全部文章'}
           <ChevronRight className='size-3.5' />
         </Link>
       ),
-      empty: '添加订阅源后，新文章会显示在这里',
+      empty: feedCount > 0 ? '没有未读文章，都读完了' : '添加订阅源后，新文章会显示在这里',
       content:
         articles.length > 0 &&
         articles.map((item) => (

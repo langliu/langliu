@@ -32,6 +32,9 @@ export const rssArticle = sqliteTable(
     summary: text('summary').notNull().default(''),
     content: text('content'),
     publishedAt: integer('published_at', { mode: 'timestamp' }),
+    // 为空表示未读；同步更新文章时不会改动已读和收藏状态
+    readAt: integer('read_at', { mode: 'timestamp' }),
+    starredAt: integer('starred_at', { mode: 'timestamp' }),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   },
   (table) => [
