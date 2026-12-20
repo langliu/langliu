@@ -55,6 +55,7 @@ export type SidebarData = {
 
 export function currentApp(pathname: string): AppKey {
   if (pathname === '/dashboard') return 'dashboard'
+  if (pathname === '/nav') return 'nav'
   if (pathname.startsWith('/novels')) return 'novels'
   if (pathname === '/video') return 'video'
   if (pathname === '/plan') return 'plan'

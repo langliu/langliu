@@ -282,7 +282,7 @@ export function NavBoard({ board, activeCat }: { board: NavCategory[]; activeCat
                     <h3 className='text-xs font-medium tracking-wide text-muted-foreground uppercase'>
                       {sub.name}
                     </h3>
-                    <div className='h-px flex-1 bg-gradient-to-r from-border/80 to-transparent' />
+                    <div className='h-px flex-1 bg-linear-to-r from-border/80 to-transparent' />
                   </div>
                   {sub.links.length === 0 ? (
                     <p className='text-sm text-muted-foreground'>还没有站点。</p>
@@ -352,7 +352,7 @@ function SiteFavicon({ host, title }: { host: string; title: string }) {
       <div
         aria-hidden='true'
         className={cn(
-          'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-semibold ring-1 transition-transform duration-200 group-hover:scale-105',
+          'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br text-sm font-semibold ring-1 transition-transform duration-200 group-hover:scale-105',
           gradient,
         )}
       >
@@ -421,7 +421,7 @@ function LinkCard({
         className={cn(
           'card-surface card-interactive flex h-full items-start gap-3 rounded-xl border p-3.5',
           editing
-            ? 'border-dashed border-brand/40 bg-brand/[0.03]'
+            ? 'border-dashed border-brand/40 bg-brand/3'
             : 'border-border/70 hover:border-brand/40',
         )}
       >

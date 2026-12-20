@@ -28,7 +28,7 @@ function CountPill({ count, active }: { count: number; active: boolean }) {
         'ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-medium tabular-nums transition-colors',
         active
           ? 'bg-brand/18 text-brand'
-          : 'bg-white/[0.04] text-muted-foreground/70 group-hover/menu-button:bg-white/[0.07] group-hover/menu-button:text-muted-foreground',
+          : 'bg-white/4 text-muted-foreground/70 group-hover/menu-button:bg-white/[0.07] group-hover/menu-button:text-muted-foreground',
       )}
     >
       {count}
@@ -70,11 +70,11 @@ export function SidebarMenuGroups({
       case 'nav':
         return onVideo ? (
           <FullPageLink
-            href={id ? `/?cat=${encodeURIComponent(id)}` : '/?home=nav'}
+            href={id ? `/nav?cat=${encodeURIComponent(id)}` : '/nav?home=nav'}
             onClick={closeMobile}
           />
         ) : (
-          <Link to='/' search={id ? { cat: id } : { home: 'nav' }} onClick={closeMobile} />
+          <Link to='/nav' search={id ? { cat: id } : { home: 'nav' }} onClick={closeMobile} />
         )
       case 'plan':
         return onVideo ? (

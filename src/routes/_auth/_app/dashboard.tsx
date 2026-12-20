@@ -165,7 +165,7 @@ function Dashboard() {
     },
     sites: {
       link: (
-        <Link className={more} to='/' search={{ home: 'nav' }}>
+        <Link className={more} to='/nav' search={{ home: 'nav' }}>
           个人导航
           <ChevronRight className='size-3.5' />
         </Link>
