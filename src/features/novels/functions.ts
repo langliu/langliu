@@ -12,6 +12,7 @@ import {
   novelImageObjectKey,
 } from './images'
 import { novelStatuses } from './model'
+import { readReaderSnapshot } from './reader-storage'
 
 const idSchema = z.string().trim().min(1, '缺少 ID')
 
@@ -189,6 +190,12 @@ export const getChapter = createServerFn({ method: 'GET' })
     }
     return chapter
   })
+
+/** 首屏 SSR 时读 cookie 里的设置镜像，让主题、字号在服务端就能渲染成用户保存的样子。 */
+export const getReaderSnapshot = createServerFn({ method: 'GET' }).handler(async () => {
+  const { getRequestHeader } = await import('@tanstack/react-start/server')
+  return readReaderSnapshot(getRequestHeader('cookie'))
+})
 
 // TXT 导入按批提交：免费版 Worker 单次调用最多跑 50 条 SQL，一批控制在 40 章以内
 export const importChaptersBatch = createServerFn({ method: 'POST' })

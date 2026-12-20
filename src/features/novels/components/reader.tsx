@@ -46,10 +46,15 @@ import {
   type NovelDetail,
   readingOrder,
 } from '../model'
+import {
+  FONT_KEY,
+  PREFS_KEY,
+  type ReaderSnapshot,
+  readerCookie,
+  READER_STORAGE_EVENT,
+} from '../reader-storage'
 import { ReaderCodeBlock } from './reader-code-block'
 
-const FONT_KEY = 'novel:font-size'
-const PREFS_KEY = 'novel:reader-prefs'
 const DEFAULT_FONT = 18
 const MIN_FONT = 14
 const MAX_FONT = 28
@@ -193,8 +198,6 @@ function bookmarkStorageKey(novelId: string) {
   return `novel:bookmarks:${novelId}`
 }
 
-const READER_STORAGE_EVENT = 'novel:reader-storage'
-
 function subscribeReaderStorage(onStoreChange: () => void) {
   window.addEventListener('storage', onStoreChange)
   window.addEventListener(READER_STORAGE_EVENT, onStoreChange)
@@ -206,14 +209,25 @@ function subscribeReaderStorage(onStoreChange: () => void) {
 
 function writeReaderStorage(key: string, value: string) {
   localStorage.setItem(key, value)
+  const cookie = readerCookie(key, value)
+  if (cookie) document.cookie = cookie
   window.dispatchEvent(new Event(READER_STORAGE_EVENT))
 }
 
-function useReaderStorageValue(key: string): string | null {
+/** 把 localStorage 里的设置重新镜像到 cookie，让下次刷新时 SSR 能直接读到。 */
+function syncReaderCookies() {
+  for (const key of [FONT_KEY, PREFS_KEY]) {
+    const cookie = readerCookie(key, localStorage.getItem(key))
+    if (cookie) document.cookie = cookie
+  }
+}
+
+/** serverValue 是服务端渲染时用的值（来自 cookie 镜像），水合时 React 会先用它，保证和 SSR 输出一致。 */
+function useReaderStorageValue(key: string, serverValue: string | null): string | null {
   return useSyncExternalStore(
     subscribeReaderStorage,
     () => localStorage.getItem(key),
-    () => null,
+    () => serverValue,
   )
 }
 
@@ -352,7 +366,16 @@ async function postReadingProgress(payload: {
   }
 }
 
-export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: ChapterContent }) {
+export function Reader({
+  detail,
+  chapter,
+  serverSnapshot,
+}: {
+  detail: NovelDetail
+  chapter: ChapterContent
+  /** 服务端渲染时读到的设置；客户端导航时没有，为 null */
+  serverSnapshot: ReaderSnapshot | null
+}) {
   const navigate = useNavigate()
   const router = useRouter()
   const canGoBack = useCanGoBack()
@@ -362,9 +385,9 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
   const [tocReversed, setTocReversed] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tocQuery, setTocQuery] = useState('')
-  const rawFont = useReaderStorageValue(FONT_KEY)
-  const rawPrefs = useReaderStorageValue(PREFS_KEY)
-  const rawBookmarks = useReaderStorageValue(bookmarkStorageKey(detail.id))
+  const rawFont = useReaderStorageValue(FONT_KEY, serverSnapshot?.font ?? null)
+  const rawPrefs = useReaderStorageValue(PREFS_KEY, serverSnapshot?.prefs ?? null)
+  const rawBookmarks = useReaderStorageValue(bookmarkStorageKey(detail.id), null)
   const fontSize = useMemo(() => parseFontSize(rawFont), [rawFont])
   const prefs = useMemo(() => parseReaderPrefs(rawPrefs), [rawPrefs])
   const bookmarks = useMemo(() => parseBookmarks(rawBookmarks), [rawBookmarks])
@@ -418,6 +441,11 @@ export function Reader({ detail, chapter }: { detail: NovelDetail; chapter: Chap
     () => bookmarks.find((item) => item.chapterId === chapter.chapter.id) ?? null,
     [bookmarks, chapter.chapter.id],
   )
+
+  // 老用户的设置只存在 localStorage 里（cookie 镜像是后加的），挂载时补写一次，下次刷新就不会闪
+  useEffect(() => {
+    syncReaderCookies()
+  }, [])
 
   // 后台预加载下一章与上一章，翻页零等待
   useEffect(() => {
