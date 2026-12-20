@@ -1,5 +1,5 @@
 {
-  "include": ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
+  "include": ["src", "db", "crons", "tests", "vite.config.ts", "void.config.ts"],
   // void prepare 生成的类型增强放在点目录里，include 的 glob 匹配不到，显式列出
   "files": [".void/env.d.ts", ".void/bindings.d.ts"],
   "compilerOptions": {
@@ -13,7 +13,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "target": "ES2024",
-    "allowJs": true,
     // .void/env.d.ts 里用 typeof import("../src/env.ts") 引用 schema，需要允许 .ts 后缀
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,

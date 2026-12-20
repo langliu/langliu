@@ -10,11 +10,9 @@ export default defineConfig({
   },
   cloudflare: {
     name: 'nav',
-    // 站点只走 workers.dev 子域，没有自定义路由；这三项原本由面板管理，
-    // Void 接管发布前要求显式声明
-    // 自定义域名 console.liulang.si（域名已托管在同一 Cloudflare 账号）；workers.dev 地址停用
+    // 只通过自定义域名访问，不开放 workers.dev 和版本预览地址。
     workers_dev: false,
-    preview_urls: true,
+    preview_urls: false,
     routes: [{ pattern: 'console.liulang.si', custom_domain: true }],
     d1_databases: [
       {
@@ -24,7 +22,7 @@ export default defineConfig({
         migrations_dir: './db/migrations',
       },
     ],
-    // 小说封面的对象存储；代码里经 cloudflare:workers 的 env.COVERS 读取
+    // 封面、插图、任务图片和 AI 生图共用的 R2 桶。
     r2_buckets: [{ binding: 'COVERS', bucket_name: 'nav-covers' }],
   },
 })

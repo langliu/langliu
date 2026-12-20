@@ -4,7 +4,7 @@ import viteReact from '@vitejs/plugin-react'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { voidPlugin } from 'void'
 
-const ignorePatterns = ['.agents/**', 'dist/**', 'src/routeTree.gen.ts']
+const ignorePatterns = ['.agents/**', 'skills/**', 'dist/**', 'src/routeTree.gen.ts']
 
 export default defineConfig({
   fmt: {
@@ -37,7 +37,7 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex: String.raw`^(?:~/|(?:\.\./)+)(?:app|routes|features|nav|novels|plan|rss|image|video)/`,
+                  regex: String.raw`^(?:~/|(?:\.\./)+)(?:app|routes|features|nav|novels|plan|rss|image|settings|video)/`,
                   message: '跨业务组合放在 src/app 或 src/routes，共享能力放在公共层。',
                 },
               ],
@@ -57,7 +57,6 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    host: true,
   },
   resolve: {
     tsconfigPaths: true,

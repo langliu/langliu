@@ -3,15 +3,8 @@ allowBuilds:
   sharp: true
   workerd: true
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
-  vite-plus: 1.11.0
-minimumReleaseAgeExclude:
-  - '@void/deploy-cloudflare@1.18.1'
-  - '@void/deploy-core@1.18.1'
-  - '@void/edge@1.18.1'
-  - '@void/isr@1.18.1'
-  - '@void/platform@1.18.1'
-  - void@1.18.1
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
 overrides:
   vite@*: 'catalog:'
 permissions:
@@ -21,6 +14,3 @@ permissions:
     skills: [react-start]
   void:
     skills: [void]
-skills:
-  dirs:
-    - .agents/skills

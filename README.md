@@ -52,13 +52,21 @@ void.config.ts   Worker 名、D1 和 R2 绑定
 ## 本地
 
 ```bash
-# 在根目录创建 .env，键名见 src/env.ts（BETTER_AUTH_SECRET / BETTER_AUTH_URL / MCP_TOKEN，可选 ARK_API_KEY / BAILIAN_API_KEY）
+# Node.js 26.13+，pnpm 版本见 package.json。只在没有 .env 时生成本地密钥。
+if [ ! -e .env ]; then
+  (umask 077; printf 'BETTER_AUTH_URL=http://localhost:3000\nBETTER_AUTH_SECRET=%s\nMCP_TOKEN=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
+fi
 pnpm install
 pnpm db:migrate:local
 pnpm dev
 ```
 
-打开 http://localhost:3000 ，首次进入登录页可创建第一个账号。本地 D1/R2 状态存放在 `.void/`（不进 Git）。
+Void 只读取根目录的 `.env`，可选配置见 `src/env.ts`。打开 http://localhost:3000 ，默认仅监听本机。本地 D1/R2 状态存放在 `.void/`（不进 Git）。
+
+仅空库允许注册首个账号。新环境应先限制外部访问，完成初始化后再开放站点。已有账号不受影响。升级时请应用 D1 迁移，数据库触发器会阻止并发创建第二个账号。
+
+运行 `pnpm test` 执行离线回归测试，使用内存数据库，不读取本地或线上数据。
 
 `.env` 里的 `BETTER_AUTH_URL` 写 `http://localhost:3000` 即可；3000 被占用时 Vite 会自动换端口（终端里会打印实际地址），本地登录按请求地址放行，不受影响。
 

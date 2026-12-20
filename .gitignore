@@ -40,7 +40,7 @@ Thumbs.db
 
 # env
 .env
-.env*.local
+.env.*
 
 # TypeScript
 *.tsbuildinfo
@@ -58,3 +58,4 @@ Thumbs.db
 # Cloudflare / Wrangler
 .wrangler
 .dev.vars
+.dev.vars.*
