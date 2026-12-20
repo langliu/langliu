@@ -71,6 +71,13 @@
       "when": 1797592569742,
       "tag": "0010_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797750866415,
+      "tag": "20261220071426_triggers",
+      "breakpoints": true
     }
   ]
 }

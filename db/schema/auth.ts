@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTrigger } from 'void/schema-d1'
 
 export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
@@ -8,6 +10,15 @@ export const user = sqliteTable('user', {
   image: text('image'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+})
+
+// 并发初始化时，两个请求可能同时通过注册前检查。只允许首个写入成功。
+export const userFirstOnly = sqliteTrigger('user_first_only', {
+  on: user,
+  timing: 'before',
+  event: 'insert',
+  when: () => sql`EXISTS (SELECT 1 FROM ${user})`,
+  run: () => sql`SELECT RAISE(ABORT, 'Registration is closed')`,
 })
 
 export const session = sqliteTable('session', {
