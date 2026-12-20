@@ -2,6 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-r
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import type { ReactNode } from 'react'
 
+import { GlobalNotFound } from '~/app/status-pages'
 import { Toaster } from '~/components/ui/toast'
 
 import appCss from '~/styles/app.css?url'
@@ -20,6 +21,8 @@ export const Route = createRootRoute({
     ],
   }),
   component: RootComponent,
+  // 应用里任何一级都对不上的地址：整屏显示
+  notFoundComponent: GlobalNotFound,
   shellComponent: RootDocument,
 })
 

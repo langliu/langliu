@@ -16,22 +16,22 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as VideoRouteImport } from './routes/video'
 import { Route as AuthIndexRouteImport } from './routes/_auth/index'
 import { Route as AuthAppRouteImport } from './routes/_auth/_app'
-import { Route as AuthImagesRouteImport } from './routes/_auth/images'
-import { Route as AuthPlanRouteImport } from './routes/_auth/plan'
-import { Route as AuthRssRouteImport } from './routes/_auth/rss'
-import { Route as AuthSettingsRouteImport } from './routes/_auth/settings'
 import { Route as ApiNovelProgressRouteImport } from './routes/api/novel-progress'
 import { Route as CoversKeyRouteImport } from './routes/covers.$key'
 import { Route as ImagesKeyRouteImport } from './routes/images.$key'
 import { Route as NovelImagesKeyRouteImport } from './routes/novel-images.$key'
 import { Route as PlanImagesKeyRouteImport } from './routes/plan-images.$key'
 import { Route as AuthAppDashboardRouteImport } from './routes/_auth/_app/dashboard'
+import { Route as AuthAppImagesRouteImport } from './routes/_auth/_app/images'
 import { Route as AuthAppNavRouteImport } from './routes/_auth/_app/nav'
 import { Route as AuthAppNovelsRouteImport } from './routes/_auth/_app/novels'
-import { Route as AuthImagesIndexRouteImport } from './routes/_auth/images.index'
-import { Route as AuthImagesHistoryRouteImport } from './routes/_auth/images.history'
+import { Route as AuthAppPlanRouteImport } from './routes/_auth/_app/plan'
+import { Route as AuthAppRssRouteImport } from './routes/_auth/_app/rss'
+import { Route as AuthAppSettingsRouteImport } from './routes/_auth/_app/settings'
 import { Route as AuthReadNovelIdRouteImport } from './routes/_auth/read.$novelId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as AuthAppImagesIndexRouteImport } from './routes/_auth/_app/images.index'
+import { Route as AuthAppImagesHistoryRouteImport } from './routes/_auth/_app/images.history'
 import { Route as AuthAppNovelsIndexRouteImport } from './routes/_auth/_app/novels/index'
 import { Route as AuthAppNovelsNovelIdRouteImport } from './routes/_auth/_app/novels/$novelId'
 import { Route as AuthReadNovelIdIndexRouteImport } from './routes/_auth/read.$novelId.index'
@@ -73,26 +73,6 @@ const AuthAppRoute = AuthAppRouteImport.update({
   id: '/_app',
   getParentRoute: () => AuthRoute,
 } as any)
-const AuthImagesRoute = AuthImagesRouteImport.update({
-  id: '/images',
-  path: '/images',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthPlanRoute = AuthPlanRouteImport.update({
-  id: '/plan',
-  path: '/plan',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthRssRoute = AuthRssRouteImport.update({
-  id: '/rss',
-  path: '/rss',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthSettingsRoute = AuthSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AuthRoute,
-} as any)
 const ApiNovelProgressRoute = ApiNovelProgressRouteImport.update({
   id: '/api/novel-progress',
   path: '/api/novel-progress',
@@ -123,6 +103,11 @@ const AuthAppDashboardRoute = AuthAppDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthAppRoute,
 } as any)
+const AuthAppImagesRoute = AuthAppImagesRouteImport.update({
+  id: '/images',
+  path: '/images',
+  getParentRoute: () => AuthAppRoute,
+} as any)
 const AuthAppNavRoute = AuthAppNavRouteImport.update({
   id: '/nav',
   path: '/nav',
@@ -133,15 +118,20 @@ const AuthAppNovelsRoute = AuthAppNovelsRouteImport.update({
   path: '/novels',
   getParentRoute: () => AuthAppRoute,
 } as any)
-const AuthImagesIndexRoute = AuthImagesIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthImagesRoute,
+const AuthAppPlanRoute = AuthAppPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => AuthAppRoute,
 } as any)
-const AuthImagesHistoryRoute = AuthImagesHistoryRouteImport.update({
-  id: '/history',
-  path: '/history',
-  getParentRoute: () => AuthImagesRoute,
+const AuthAppRssRoute = AuthAppRssRouteImport.update({
+  id: '/rss',
+  path: '/rss',
+  getParentRoute: () => AuthAppRoute,
+} as any)
+const AuthAppSettingsRoute = AuthAppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthAppRoute,
 } as any)
 const AuthReadNovelIdRoute = AuthReadNovelIdRouteImport.update({
   id: '/read/$novelId',
@@ -152,6 +142,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthAppImagesIndexRoute = AuthAppImagesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthAppImagesRoute,
+} as any)
+const AuthAppImagesHistoryRoute = AuthAppImagesHistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => AuthAppImagesRoute,
 } as any)
 const AuthAppNovelsIndexRoute = AuthAppNovelsIndexRouteImport.update({
   id: '/',
@@ -199,24 +199,24 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/video': typeof VideoRoute
-  '/images': typeof AuthImagesRouteWithChildren
-  '/plan': typeof AuthPlanRoute
-  '/rss': typeof AuthRssRoute
-  '/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
   '/dashboard': typeof AuthAppDashboardRoute
+  '/images': typeof AuthAppImagesRouteWithChildren
   '/nav': typeof AuthAppNavRoute
   '/novels': typeof AuthAppNovelsRouteWithChildren
-  '/images/history': typeof AuthImagesHistoryRoute
+  '/plan': typeof AuthAppPlanRoute
+  '/rss': typeof AuthAppRssRoute
+  '/settings': typeof AuthAppSettingsRoute
   '/read/$novelId': typeof AuthReadNovelIdRouteWithChildren
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/images/': typeof AuthImagesIndexRoute
+  '/images/history': typeof AuthAppImagesHistoryRoute
   '/novels/$novelId': typeof AuthAppNovelsNovelIdRouteWithChildren
   '/read/$novelId/$chapterId': typeof AuthReadNovelIdChapterIdRoute
+  '/images/': typeof AuthAppImagesIndexRoute
   '/novels/': typeof AuthAppNovelsIndexRoute
   '/read/$novelId/': typeof AuthReadNovelIdIndexRoute
   '/novels/$novelId/': typeof AuthAppNovelsNovelIdIndexRoute
@@ -229,9 +229,6 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/video': typeof VideoRoute
   '/': typeof AuthIndexRoute
-  '/plan': typeof AuthPlanRoute
-  '/rss': typeof AuthRssRoute
-  '/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
@@ -239,10 +236,13 @@ export interface FileRoutesByTo {
   '/plan-images/$key': typeof PlanImagesKeyRoute
   '/dashboard': typeof AuthAppDashboardRoute
   '/nav': typeof AuthAppNavRoute
-  '/images/history': typeof AuthImagesHistoryRoute
+  '/plan': typeof AuthAppPlanRoute
+  '/rss': typeof AuthAppRssRoute
+  '/settings': typeof AuthAppSettingsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/images': typeof AuthImagesIndexRoute
+  '/images/history': typeof AuthAppImagesHistoryRoute
   '/read/$novelId/$chapterId': typeof AuthReadNovelIdChapterIdRoute
+  '/images': typeof AuthAppImagesIndexRoute
   '/novels': typeof AuthAppNovelsIndexRoute
   '/read/$novelId': typeof AuthReadNovelIdIndexRoute
   '/novels/$novelId': typeof AuthAppNovelsNovelIdIndexRoute
@@ -257,10 +257,6 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/video': typeof VideoRoute
   '/_auth/_app': typeof AuthAppRouteWithChildren
-  '/_auth/images': typeof AuthImagesRouteWithChildren
-  '/_auth/plan': typeof AuthPlanRoute
-  '/_auth/rss': typeof AuthRssRoute
-  '/_auth/settings': typeof AuthSettingsRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
   '/images/$key': typeof ImagesKeyRoute
@@ -268,14 +264,18 @@ export interface FileRoutesById {
   '/plan-images/$key': typeof PlanImagesKeyRoute
   '/_auth/': typeof AuthIndexRoute
   '/_auth/_app/dashboard': typeof AuthAppDashboardRoute
+  '/_auth/_app/images': typeof AuthAppImagesRouteWithChildren
   '/_auth/_app/nav': typeof AuthAppNavRoute
   '/_auth/_app/novels': typeof AuthAppNovelsRouteWithChildren
-  '/_auth/images/history': typeof AuthImagesHistoryRoute
+  '/_auth/_app/plan': typeof AuthAppPlanRoute
+  '/_auth/_app/rss': typeof AuthAppRssRoute
+  '/_auth/_app/settings': typeof AuthAppSettingsRoute
   '/_auth/read/$novelId': typeof AuthReadNovelIdRouteWithChildren
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/_auth/images/': typeof AuthImagesIndexRoute
+  '/_auth/_app/images/history': typeof AuthAppImagesHistoryRoute
   '/_auth/_app/novels/$novelId': typeof AuthAppNovelsNovelIdRouteWithChildren
   '/_auth/read/$novelId/$chapterId': typeof AuthReadNovelIdChapterIdRoute
+  '/_auth/_app/images/': typeof AuthAppImagesIndexRoute
   '/_auth/_app/novels/': typeof AuthAppNovelsIndexRoute
   '/_auth/read/$novelId/': typeof AuthReadNovelIdIndexRoute
   '/_auth/_app/novels/$novelId/': typeof AuthAppNovelsNovelIdIndexRoute
@@ -290,24 +290,24 @@ export interface FileRouteTypes {
     | '/login'
     | '/mcp'
     | '/video'
-    | '/images'
-    | '/plan'
-    | '/rss'
-    | '/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
     | '/dashboard'
+    | '/images'
     | '/nav'
     | '/novels'
-    | '/images/history'
+    | '/plan'
+    | '/rss'
+    | '/settings'
     | '/read/$novelId'
     | '/api/auth/$'
-    | '/images/'
+    | '/images/history'
     | '/novels/$novelId'
     | '/read/$novelId/$chapterId'
+    | '/images/'
     | '/novels/'
     | '/read/$novelId/'
     | '/novels/$novelId/'
@@ -320,9 +320,6 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/video'
     | '/'
-    | '/plan'
-    | '/rss'
-    | '/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
@@ -330,10 +327,13 @@ export interface FileRouteTypes {
     | '/plan-images/$key'
     | '/dashboard'
     | '/nav'
-    | '/images/history'
+    | '/plan'
+    | '/rss'
+    | '/settings'
     | '/api/auth/$'
-    | '/images'
+    | '/images/history'
     | '/read/$novelId/$chapterId'
+    | '/images'
     | '/novels'
     | '/read/$novelId'
     | '/novels/$novelId'
@@ -347,10 +347,6 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/video'
     | '/_auth/_app'
-    | '/_auth/images'
-    | '/_auth/plan'
-    | '/_auth/rss'
-    | '/_auth/settings'
     | '/api/novel-progress'
     | '/covers/$key'
     | '/images/$key'
@@ -358,14 +354,18 @@ export interface FileRouteTypes {
     | '/plan-images/$key'
     | '/_auth/'
     | '/_auth/_app/dashboard'
+    | '/_auth/_app/images'
     | '/_auth/_app/nav'
     | '/_auth/_app/novels'
-    | '/_auth/images/history'
+    | '/_auth/_app/plan'
+    | '/_auth/_app/rss'
+    | '/_auth/_app/settings'
     | '/_auth/read/$novelId'
     | '/api/auth/$'
-    | '/_auth/images/'
+    | '/_auth/_app/images/history'
     | '/_auth/_app/novels/$novelId'
     | '/_auth/read/$novelId/$chapterId'
+    | '/_auth/_app/images/'
     | '/_auth/_app/novels/'
     | '/_auth/read/$novelId/'
     | '/_auth/_app/novels/$novelId/'
@@ -438,34 +438,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAppRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/images': {
-      id: '/_auth/images'
-      path: '/images'
-      fullPath: '/images'
-      preLoaderRoute: typeof AuthImagesRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/plan': {
-      id: '/_auth/plan'
-      path: '/plan'
-      fullPath: '/plan'
-      preLoaderRoute: typeof AuthPlanRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/rss': {
-      id: '/_auth/rss'
-      path: '/rss'
-      fullPath: '/rss'
-      preLoaderRoute: typeof AuthRssRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/settings': {
-      id: '/_auth/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AuthSettingsRouteImport
-      parentRoute: typeof AuthRoute
-    }
     '/api/novel-progress': {
       id: '/api/novel-progress'
       path: '/api/novel-progress'
@@ -508,6 +480,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAppDashboardRouteImport
       parentRoute: typeof AuthAppRoute
     }
+    '/_auth/_app/images': {
+      id: '/_auth/_app/images'
+      path: '/images'
+      fullPath: '/images'
+      preLoaderRoute: typeof AuthAppImagesRouteImport
+      parentRoute: typeof AuthAppRoute
+    }
     '/_auth/_app/nav': {
       id: '/_auth/_app/nav'
       path: '/nav'
@@ -522,19 +501,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAppNovelsRouteImport
       parentRoute: typeof AuthAppRoute
     }
-    '/_auth/images/': {
-      id: '/_auth/images/'
-      path: '/'
-      fullPath: '/images/'
-      preLoaderRoute: typeof AuthImagesIndexRouteImport
-      parentRoute: typeof AuthImagesRoute
+    '/_auth/_app/plan': {
+      id: '/_auth/_app/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof AuthAppPlanRouteImport
+      parentRoute: typeof AuthAppRoute
     }
-    '/_auth/images/history': {
-      id: '/_auth/images/history'
-      path: '/history'
-      fullPath: '/images/history'
-      preLoaderRoute: typeof AuthImagesHistoryRouteImport
-      parentRoute: typeof AuthImagesRoute
+    '/_auth/_app/rss': {
+      id: '/_auth/_app/rss'
+      path: '/rss'
+      fullPath: '/rss'
+      preLoaderRoute: typeof AuthAppRssRouteImport
+      parentRoute: typeof AuthAppRoute
+    }
+    '/_auth/_app/settings': {
+      id: '/_auth/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthAppSettingsRouteImport
+      parentRoute: typeof AuthAppRoute
     }
     '/_auth/read/$novelId': {
       id: '/_auth/read/$novelId'
@@ -549,6 +535,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_auth/_app/images/': {
+      id: '/_auth/_app/images/'
+      path: '/'
+      fullPath: '/images/'
+      preLoaderRoute: typeof AuthAppImagesIndexRouteImport
+      parentRoute: typeof AuthAppImagesRoute
+    }
+    '/_auth/_app/images/history': {
+      id: '/_auth/_app/images/history'
+      path: '/history'
+      fullPath: '/images/history'
+      preLoaderRoute: typeof AuthAppImagesHistoryRouteImport
+      parentRoute: typeof AuthAppImagesRoute
     }
     '/_auth/_app/novels/': {
       id: '/_auth/_app/novels/'
@@ -602,6 +602,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthAppImagesRouteChildren {
+  AuthAppImagesHistoryRoute: typeof AuthAppImagesHistoryRoute
+  AuthAppImagesIndexRoute: typeof AuthAppImagesIndexRoute
+}
+
+const AuthAppImagesRouteChildren: AuthAppImagesRouteChildren = {
+  AuthAppImagesHistoryRoute: AuthAppImagesHistoryRoute,
+  AuthAppImagesIndexRoute: AuthAppImagesIndexRoute,
+}
+
+const AuthAppImagesRouteWithChildren = AuthAppImagesRoute._addFileChildren(
+  AuthAppImagesRouteChildren,
+)
+
 interface AuthAppNovelsNovelIdRouteChildren {
   AuthAppNovelsNovelIdIndexRoute: typeof AuthAppNovelsNovelIdIndexRoute
   AuthAppNovelsNovelIdChaptersChapterIdRoute: typeof AuthAppNovelsNovelIdChaptersChapterIdRoute
@@ -634,32 +648,26 @@ const AuthAppNovelsRouteWithChildren = AuthAppNovelsRoute._addFileChildren(
 
 interface AuthAppRouteChildren {
   AuthAppDashboardRoute: typeof AuthAppDashboardRoute
+  AuthAppImagesRoute: typeof AuthAppImagesRouteWithChildren
   AuthAppNavRoute: typeof AuthAppNavRoute
   AuthAppNovelsRoute: typeof AuthAppNovelsRouteWithChildren
+  AuthAppPlanRoute: typeof AuthAppPlanRoute
+  AuthAppRssRoute: typeof AuthAppRssRoute
+  AuthAppSettingsRoute: typeof AuthAppSettingsRoute
 }
 
 const AuthAppRouteChildren: AuthAppRouteChildren = {
   AuthAppDashboardRoute: AuthAppDashboardRoute,
+  AuthAppImagesRoute: AuthAppImagesRouteWithChildren,
   AuthAppNavRoute: AuthAppNavRoute,
   AuthAppNovelsRoute: AuthAppNovelsRouteWithChildren,
+  AuthAppPlanRoute: AuthAppPlanRoute,
+  AuthAppRssRoute: AuthAppRssRoute,
+  AuthAppSettingsRoute: AuthAppSettingsRoute,
 }
 
 const AuthAppRouteWithChildren =
   AuthAppRoute._addFileChildren(AuthAppRouteChildren)
-
-interface AuthImagesRouteChildren {
-  AuthImagesHistoryRoute: typeof AuthImagesHistoryRoute
-  AuthImagesIndexRoute: typeof AuthImagesIndexRoute
-}
-
-const AuthImagesRouteChildren: AuthImagesRouteChildren = {
-  AuthImagesHistoryRoute: AuthImagesHistoryRoute,
-  AuthImagesIndexRoute: AuthImagesIndexRoute,
-}
-
-const AuthImagesRouteWithChildren = AuthImagesRoute._addFileChildren(
-  AuthImagesRouteChildren,
-)
 
 interface AuthReadNovelIdRouteChildren {
   AuthReadNovelIdChapterIdRoute: typeof AuthReadNovelIdChapterIdRoute
@@ -677,20 +685,12 @@ const AuthReadNovelIdRouteWithChildren = AuthReadNovelIdRoute._addFileChildren(
 
 interface AuthRouteChildren {
   AuthAppRoute: typeof AuthAppRouteWithChildren
-  AuthImagesRoute: typeof AuthImagesRouteWithChildren
-  AuthPlanRoute: typeof AuthPlanRoute
-  AuthRssRoute: typeof AuthRssRoute
-  AuthSettingsRoute: typeof AuthSettingsRoute
   AuthIndexRoute: typeof AuthIndexRoute
   AuthReadNovelIdRoute: typeof AuthReadNovelIdRouteWithChildren
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthAppRoute: AuthAppRouteWithChildren,
-  AuthImagesRoute: AuthImagesRouteWithChildren,
-  AuthPlanRoute: AuthPlanRoute,
-  AuthRssRoute: AuthRssRoute,
-  AuthSettingsRoute: AuthSettingsRoute,
   AuthIndexRoute: AuthIndexRoute,
   AuthReadNovelIdRoute: AuthReadNovelIdRouteWithChildren,
 }

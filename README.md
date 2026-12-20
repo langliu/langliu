@@ -26,7 +26,8 @@
 ```text
 src/
   routes/        TanStack 文件路由、页面加载和 HTTP 入口（_auth.tsx 保护需登录的页面）
-  app/           跨业务组合：侧栏、公共数据加载、私有图片响应、MCP 工具注册
+    _auth/_app/  登录后带侧栏的页面；侧栏外壳只在 _app.tsx 组装一次
+  app/           跨业务组合：侧栏、状态页、公共数据加载、私有图片响应、MCP 工具注册
   features/
     nav/         个人导航：分类、站点、收藏
     novels/      小说：书架、编辑、阅读、导入（import/）
@@ -49,6 +50,8 @@ void.config.ts   Worker 名、D1 和 R2 绑定
 - `components/` 放业务界面，`model.ts` 放类型、常量和纯函数。数据库表定义用到的枚举也从这里导入，不引入 UI 或服务端依赖。
 - `functions.ts` 是网页调用的 TanStack Server Functions。私有接口挂 `authMiddleware`，在 handler 内按需导入 `*.server.ts`，不要只靠页面守卫。
 - `store.server.ts` 负责数据读写与业务校验。网页和 `mcp.server.ts` 中的工具共用这些操作，分别处理会话或 Token 鉴权。
+- 带侧栏的页面放在 `routes/_auth/_app/`，不再各自渲染侧栏。页面在加载器里返回 `menu`（自己的侧栏分组和计数）；阅读过程中变化的计数用 `usePublishShellMenu` 同步给侧栏。
+- 404 和加载失败提示显示在页面原来的位置（`app/status-pages.tsx`），加载失败可以重试；地址完全对不上任何页面时整屏显示。
 - RSS 手动刷新和 `crons/rss-sync.ts` 共用 `features/rss/sync.server.ts`。Void 单独打包定时任务，这条依赖链使用相对路径，不依赖 `~/` 或 `@schema` 别名。
 
 ## 本地

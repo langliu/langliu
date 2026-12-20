@@ -9,6 +9,7 @@ export const Route = createFileRoute('/_auth/_app/nav')({
     cat: z.string().optional(),
     home: z.literal('nav').optional().catch(undefined),
   }),
+  head: () => ({ meta: [{ title: '个人导航' }] }),
   component: NavPage,
 })
 
