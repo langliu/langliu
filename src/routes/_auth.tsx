@@ -10,6 +10,9 @@ export const Route = createFileRoute('/_auth')({
       // 记下想去的站内页面，登录后跳回来
       throw redirect({ to: '/login', search: { redirect: location.href } })
     }
-    return { email: session.user.email }
+    if (location.pathname === '/' && !location.searchStr && !session.navHome) {
+      throw redirect({ to: '/dashboard', replace: true })
+    }
+    return { email: session.user.email, ownerId: session.user.id, navHome: session.navHome }
   },
 })

@@ -8,7 +8,12 @@ async function currentSession() {
   return getAuth().api.getSession({ headers: getRequestHeaders() })
 }
 
-export const getSession = createServerFn({ method: 'GET' }).handler(async () => currentSession())
+export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
+  const session = await currentSession()
+  if (!session) return null
+  const { getCookie } = await import('@tanstack/react-start/server')
+  return { ...session, navHome: getCookie(`nav-home-${session.user.id}`) === '1' }
+})
 
 // 路由守卫只管页面跳转；server function 是可以直接调用的接口，读写私有数据的函数都要挂上它。
 export const authMiddleware = createMiddleware({ type: 'function' }).server(async ({ next }) => {

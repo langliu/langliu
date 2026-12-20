@@ -6,6 +6,7 @@ import { NavBoard } from '~/features/nav/components/nav-board'
 export const Route = createFileRoute('/_auth/_app/')({
   validateSearch: z.object({
     cat: z.string().optional(),
+    home: z.literal('nav').optional().catch(undefined),
   }),
   component: NavPage,
 })

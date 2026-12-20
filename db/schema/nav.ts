@@ -1,4 +1,6 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+import { user } from './auth'
 
 export const category = sqliteTable('category', {
   id: text('id').primaryKey(),
@@ -26,3 +28,33 @@ export const navLink = sqliteTable('nav_link', {
   description: text('description'),
   sortOrder: integer('sort_order').notNull().default(0),
 })
+
+function siteOwner() {
+  return {
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    linkId: text('link_id')
+      .notNull()
+      .references(() => navLink.id, { onDelete: 'cascade' }),
+  }
+}
+
+export const navVisit = sqliteTable(
+  'nav_visit',
+  {
+    ...siteOwner(),
+    day: integer('day').notNull(),
+    clicks: integer('clicks').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.day, table.linkId] })],
+)
+
+export const navPin = sqliteTable(
+  'nav_pin',
+  {
+    ...siteOwner(),
+    pinnedAt: integer('pinned_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.linkId] })],
+)

@@ -4,6 +4,7 @@ import {
   Compass,
   Folder,
   LayoutGrid,
+  House,
   Library,
   MapIcon,
   PanelsTopLeft,
@@ -21,6 +22,7 @@ import { totalResources } from '~/features/video/catalog'
 import { videoChannels } from '~/features/video/channels'
 
 export const apps = [
+  { key: 'dashboard', label: '工作台', icon: House, authOnly: true },
   { key: 'nav', label: '个人导航', icon: Compass, authOnly: true },
   { key: 'novels', label: '小说书架', icon: BookOpen, authOnly: true },
   {
@@ -52,6 +54,7 @@ export type SidebarData = {
 }
 
 export function currentApp(pathname: string): AppKey {
+  if (pathname === '/dashboard') return 'dashboard'
   if (pathname.startsWith('/novels')) return 'novels'
   if (pathname === '/video') return 'video'
   if (pathname === '/plan') return 'plan'
@@ -89,6 +92,15 @@ export function getAppMenu(
 ): AppMenu {
   const search = new URLSearchParams(searchStr)
   switch (app) {
+    case 'dashboard':
+      return {
+        subtitle: '个人工作台',
+        all: { label: '今日概览', icon: LayoutGrid },
+        groupLabel: '快捷入口',
+        items: apps
+          .filter((item) => item.key !== 'dashboard')
+          .map(({ key, label, icon }) => ({ id: key, label, icon })),
+      }
     case 'nav': {
       const items = board.map((cat) => ({
         id: cat.id,

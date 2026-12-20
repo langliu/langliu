@@ -25,6 +25,7 @@ import { Route as ImagesKeyRouteImport } from './routes/images.$key'
 import { Route as NovelImagesKeyRouteImport } from './routes/novel-images.$key'
 import { Route as PlanImagesKeyRouteImport } from './routes/plan-images.$key'
 import { Route as AuthAppIndexRouteImport } from './routes/_auth/_app/index'
+import { Route as AuthAppDashboardRouteImport } from './routes/_auth/_app/dashboard'
 import { Route as AuthAppNovelsRouteImport } from './routes/_auth/_app/novels'
 import { Route as AuthImagesIndexRouteImport } from './routes/_auth/images.index'
 import { Route as AuthImagesHistoryRouteImport } from './routes/_auth/images.history'
@@ -116,6 +117,11 @@ const AuthAppIndexRoute = AuthAppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthAppRoute,
 } as any)
+const AuthAppDashboardRoute = AuthAppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthAppRoute,
+} as any)
 const AuthAppNovelsRoute = AuthAppNovelsRouteImport.update({
   id: '/novels',
   path: '/novels',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
+  '/dashboard': typeof AuthAppDashboardRoute
   '/novels': typeof AuthAppNovelsRouteWithChildren
   '/images/history': typeof AuthImagesHistoryRoute
   '/read/$novelId': typeof AuthReadNovelIdRouteWithChildren
@@ -223,6 +230,7 @@ export interface FileRoutesByTo {
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
+  '/dashboard': typeof AuthAppDashboardRoute
   '/images/history': typeof AuthImagesHistoryRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/images': typeof AuthImagesIndexRoute
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
+  '/_auth/_app/dashboard': typeof AuthAppDashboardRoute
   '/_auth/_app/novels': typeof AuthAppNovelsRouteWithChildren
   '/_auth/images/history': typeof AuthImagesHistoryRoute
   '/_auth/read/$novelId': typeof AuthReadNovelIdRouteWithChildren
@@ -281,6 +290,7 @@ export interface FileRouteTypes {
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
+    | '/dashboard'
     | '/novels'
     | '/images/history'
     | '/read/$novelId'
@@ -308,6 +318,7 @@ export interface FileRouteTypes {
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
+    | '/dashboard'
     | '/images/history'
     | '/api/auth/$'
     | '/images'
@@ -334,6 +345,7 @@ export interface FileRouteTypes {
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
+    | '/_auth/_app/dashboard'
     | '/_auth/_app/novels'
     | '/_auth/images/history'
     | '/_auth/read/$novelId'
@@ -477,6 +489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAppIndexRouteImport
       parentRoute: typeof AuthAppRoute
     }
+    '/_auth/_app/dashboard': {
+      id: '/_auth/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthAppDashboardRouteImport
+      parentRoute: typeof AuthAppRoute
+    }
     '/_auth/_app/novels': {
       id: '/_auth/_app/novels'
       path: '/novels'
@@ -595,11 +614,13 @@ const AuthAppNovelsRouteWithChildren = AuthAppNovelsRoute._addFileChildren(
 )
 
 interface AuthAppRouteChildren {
+  AuthAppDashboardRoute: typeof AuthAppDashboardRoute
   AuthAppNovelsRoute: typeof AuthAppNovelsRouteWithChildren
   AuthAppIndexRoute: typeof AuthAppIndexRoute
 }
 
 const AuthAppRouteChildren: AuthAppRouteChildren = {
+  AuthAppDashboardRoute: AuthAppDashboardRoute,
   AuthAppNovelsRoute: AuthAppNovelsRouteWithChildren,
   AuthAppIndexRoute: AuthAppIndexRoute,
 }

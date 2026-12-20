@@ -1,4 +1,4 @@
-import { category, navLink, subcategory } from '@schema'
+import { category, navLink, navPin, subcategory } from '@schema'
 import { and, asc, count, eq, like, max, or } from 'drizzle-orm'
 
 import type { Database } from '~/lib/db.server'
@@ -21,7 +21,7 @@ async function loadCategories(db: Database) {
   }))
 }
 
-export async function loadBoard(db: Database): Promise<NavCategory[]> {
+export async function loadBoard(db: Database, ownerId: string): Promise<NavCategory[]> {
   const [categories, links] = await Promise.all([
     loadCategories(db),
     db
@@ -31,8 +31,10 @@ export async function loadBoard(db: Database): Promise<NavCategory[]> {
         title: navLink.title,
         url: navLink.url,
         description: navLink.description,
+        pinnedAt: navPin.pinnedAt,
       })
       .from(navLink)
+      .leftJoin(navPin, and(eq(navPin.ownerId, ownerId), eq(navPin.linkId, navLink.id)))
       .orderBy(asc(navLink.sortOrder), asc(navLink.title)),
   ])
   const bySubcategory = Map.groupBy(links, (link) => link.subcategoryId)

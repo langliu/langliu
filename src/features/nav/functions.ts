@@ -9,7 +9,24 @@ export const getNavBoard = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const { loadBoard } = await import('./store.server')
-    return loadBoard(context.db)
+    return loadBoard(context.db, context.ownerId)
+  })
+
+const siteId = z.string().min(1).max(256)
+export const recordSiteVisit = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator(siteId)
+  .handler(async ({ context: { db, ownerId }, data }) => {
+    const { incrementVisit } = await import('./visits.server')
+    await incrementVisit(db, ownerId, data)
+  })
+
+export const setSitePin = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: siteId, pinned: z.boolean() }))
+  .handler(async ({ context: { db, ownerId }, data }) => {
+    const { setPin } = await import('./visits.server')
+    return setPin(db, ownerId, data.id, data.pinned)
   })
 
 export const createCategory = createServerFn({ method: 'POST' })

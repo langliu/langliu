@@ -100,6 +100,12 @@ function AppSidebar(data: SidebarData) {
 
   function selectApp(app: AppKey) {
     setSelectedApp(app)
+    if (app === 'dashboard') {
+      closeMobile()
+      if (onVideo) window.location.assign('/dashboard')
+      else void router.navigate({ to: '/dashboard' })
+      return
+    }
     if (!isMobile) {
       setOpen(true)
     }
@@ -135,7 +141,7 @@ function AppSidebar(data: SidebarData) {
                           to='/'
                           search={{}}
                           onClick={() => {
-                            setSelectedApp('nav')
+                            setSelectedApp(routeApp)
                             closeMobile()
                           }}
                         />

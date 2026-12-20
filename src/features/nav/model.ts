@@ -1,5 +1,6 @@
 export type NavLinkItem = {
   id: string
+  pinnedAt: number | null
   subcategoryId: string
   title: string
   url: string

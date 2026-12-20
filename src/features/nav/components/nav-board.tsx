@@ -37,6 +37,7 @@ import { cn } from '~/lib/utils'
 import { deleteLink } from '../functions'
 import { countCategoryLinks, type NavCategory, type NavLinkItem } from '../model'
 import { AddDrawer } from './add-drawer'
+import { SitePin, trackVisit } from './site-pin'
 
 const MONOGRAM_GRADIENTS = [
   'from-indigo-500/25 to-violet-500/25 text-indigo-300 ring-indigo-500/25',
@@ -414,6 +415,7 @@ function LinkCard({
     >
       <a
         href={link.url}
+        onClick={() => trackVisit(link.id)}
         target='_blank'
         rel='noreferrer'
         className={cn(
@@ -442,6 +444,7 @@ function LinkCard({
 
       {editing ? (
         <div className='absolute top-2.5 right-2.5 flex items-center gap-1 rounded-lg border border-border/80 bg-background/90 p-0.5 shadow-md backdrop-blur transition-opacity md:opacity-90 md:group-hover:opacity-100'>
+          <SitePin link={link} />
           <Button
             type='button'
             size='icon-xs'

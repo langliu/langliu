@@ -11,7 +11,7 @@ import {
 } from '~/components/ui/sidebar'
 import { cn } from '~/lib/utils'
 
-import type { AppKey, AppMenu } from './navigation'
+import { apps, type AppKey, type AppMenu } from './navigation'
 
 /** 用于 Base UI `render` 属性的原生整页链接，children 由外层 SidebarMenuButton 注入。 */
 export function FullPageLink({ children, ...props }: ComponentProps<'a'>) {
@@ -49,8 +49,17 @@ export function SidebarMenuGroups({
 }) {
   // /video 的统计脚本随页面加载，进出该页必须使用整页跳转。
   const onVideo = current === 'video'
-  function renderLink(id?: string) {
-    switch (app) {
+  function renderLink(id?: string, target = app): React.ReactElement {
+    switch (target) {
+      case 'dashboard': {
+        const shortcut = apps.find((item) => item.key === id)
+        if (shortcut) return renderLink(undefined, shortcut.key)
+        return onVideo ? (
+          <FullPageLink href='/dashboard' onClick={closeMobile} />
+        ) : (
+          <Link to='/dashboard' onClick={closeMobile} />
+        )
+      }
       case 'video':
         return (
           <FullPageLink
@@ -60,9 +69,12 @@ export function SidebarMenuGroups({
         )
       case 'nav':
         return onVideo ? (
-          <FullPageLink href={id ? `/?cat=${encodeURIComponent(id)}` : '/'} onClick={closeMobile} />
+          <FullPageLink
+            href={id ? `/?cat=${encodeURIComponent(id)}` : '/?home=nav'}
+            onClick={closeMobile}
+          />
         ) : (
-          <Link to='/' search={id ? { cat: id } : {}} onClick={closeMobile} />
+          <Link to='/' search={id ? { cat: id } : { home: 'nav' }} onClick={closeMobile} />
         )
       case 'plan':
         return onVideo ? (
