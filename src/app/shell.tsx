@@ -1,8 +1,17 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
-import { ArrowRight, Command, LogIn, LogOut, Settings } from 'lucide-react'
+import { Command, LogIn, LogOut, Settings } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState, useSyncExternalStore } from 'react'
 
 import { authClient } from '~/auth/client'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu'
 import {
   Sidebar,
   SidebarContent,
@@ -17,11 +26,13 @@ import {
   SidebarProvider,
   useSidebar,
 } from '~/components/ui/sidebar'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
+import { TooltipProvider } from '~/components/ui/tooltip'
 import { cn } from '~/lib/utils'
 
 import { apps, currentApp, getAppMenu, type AppKey, type SidebarData } from './navigation'
 import { FullPageLink, SidebarMenuGroups } from './sidebar-menu'
+import { writeAppTheme } from './theme'
+import { ThemeIcon, themeToggleLabel, useRootTheme } from './theme-toggle'
 
 const DUAL_SIDEBAR_STYLE = {
   '--sidebar-width': '18.5rem',
@@ -55,6 +66,87 @@ export function AppShell({
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
+  )
+}
+
+/** 账号头像：邮箱首字母 + 品牌渐变底，侧栏折叠时整格填满图标按钮。 */
+function AccountAvatar({ initial }: { initial: string | null }) {
+  return (
+    <div className='flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/30 to-violet-500/30 text-xs font-semibold text-foreground ring-1 ring-foreground/15 select-none'>
+      {initial}
+    </div>
+  )
+}
+
+/**
+ * 账号菜单：固定在最左侧一级图标栏底部，始终只显示头像；点击向上展开
+ * 「头像 + 用户名 + 邮箱」、主题切换 / 设置 / 退出登录。
+ */
+function AccountMenu({
+  email,
+  userName,
+  userInitial,
+  showTooltip,
+  onSelect,
+}: {
+  email: string
+  userName: string
+  userInitial: string
+  showTooltip: boolean
+  onSelect: () => void
+}) {
+  const router = useRouter()
+  const theme = useRootTheme()
+  const themeLabel = themeToggleLabel(theme)
+
+  async function signOut() {
+    await authClient.signOut()
+    await router.navigate({ to: '/login' })
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <SidebarMenuButton
+            tooltip={{ children: userName, hidden: !showTooltip }}
+            className='size-9! justify-center rounded-[10px]! p-0! hover:bg-foreground/[0.06] data-popup-open:bg-foreground/10'
+          />
+        }
+      >
+        <AccountAvatar initial={userInitial} />
+        <span className='sr-only'>{userName}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side='top' align='start' sideOffset={4} className='min-w-56 rounded-lg'>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className='p-0 font-normal'>
+            <div className='flex items-center gap-2 px-1 py-1.5 text-left text-sm'>
+              <AccountAvatar initial={userInitial} />
+              <div className='grid flex-1 text-left text-sm leading-tight'>
+                <span className='truncate font-medium'>{userName}</span>
+                <span className='truncate text-xs text-muted-foreground'>{email}</span>
+              </div>
+            </div>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => writeAppTheme(theme === 'dark' ? 'light' : 'dark')}>
+            <ThemeIcon />
+            {themeLabel}
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to='/settings' />} onClick={onSelect}>
+            <Settings />
+            设置
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant='destructive' onClick={signOut}>
+          <LogOut />
+          退出登录
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -111,11 +203,6 @@ function AppSidebar(data: SidebarData) {
     }
   }
 
-  async function signOut() {
-    await authClient.signOut()
-    await router.navigate({ to: '/login' })
-  }
-
   const activeMeta = apps.find((item) => item.key === selectedApp) ?? apps[0]
   return (
     <Sidebar variant='inset' collapsible='icon' className='overflow-hidden'>
@@ -123,7 +210,7 @@ function AppSidebar(data: SidebarData) {
         {/* 一级菜单：最左侧独立的纯图标应用切换栏 */}
         <Sidebar
           collapsible='none'
-          className='w-(--sidebar-width-icon)! shrink-0 border-r border-white/[0.06] bg-black/20 group-data-[collapsible=icon]:border-r-0 group-data-[collapsible=icon]:bg-transparent'
+          className='w-(--sidebar-width-icon)! shrink-0 border-r border-black/[0.06] bg-black/[0.04] group-data-[collapsible=icon]:border-r-0 group-data-[collapsible=icon]:bg-transparent dark:border-white/[0.06] dark:bg-black/20'
         >
           <SidebarHeader className='items-center px-0 pt-2.5 pb-2'>
             <SidebarMenu className='items-center'>
@@ -158,7 +245,7 @@ function AppSidebar(data: SidebarData) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
-            <div aria-hidden='true' className='mt-2 h-px w-5 bg-white/[0.08]' />
+            <div aria-hidden='true' className='mt-2 h-px w-5 bg-foreground/[0.08]' />
           </SidebarHeader>
 
           <SidebarContent>
@@ -189,7 +276,7 @@ function AppSidebar(data: SidebarData) {
                             'relative size-9! justify-center rounded-[10px]! p-0! transition-all duration-200',
                             active
                               ? 'bg-brand/16! text-brand! shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ring-1 ring-brand/35'
-                              : 'text-muted-foreground/75 hover:bg-white/[0.06] hover:text-foreground',
+                              : 'text-muted-foreground/75 hover:bg-foreground/[0.06] hover:text-foreground',
                           )}
                           tooltip={{ children: app.label, hidden: isMobile }}
                         >
@@ -211,33 +298,22 @@ function AppSidebar(data: SidebarData) {
             </SidebarGroup>
           </SidebarContent>
 
-          {/* 仅在侧栏折叠为纯图标态时，在一级栏底部显示头像与登出/登录按钮 */}
-          <SidebarFooter className='hidden items-center gap-2 px-0 pb-2.5 group-data-[collapsible=icon]:flex'>
-            <SidebarMenu className='items-center gap-1.5'>
-              {userInitial ? (
-                <SidebarMenuItem className='flex justify-center'>
-                  <div
-                    title={email ?? undefined}
-                    className='flex size-8 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/25 to-violet-500/25 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'
-                  >
-                    {userInitial}
-                  </div>
-                </SidebarMenuItem>
-              ) : null}
+          {/* 一级栏底部：账号头像（始终只显示头像，点击展开账号菜单）/ 登录按钮 */}
+          <SidebarFooter className='px-0 pb-2.5'>
+            <SidebarMenu className='items-center'>
               <SidebarMenuItem className='flex justify-center'>
                 {email ? (
-                  <SidebarMenuButton
-                    onClick={signOut}
-                    className='size-8! justify-center rounded-[9px]! p-0! text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive'
-                    tooltip={{ children: `登出（${email}）`, hidden: isMobile }}
-                  >
-                    <LogOut className='size-4' />
-                    <span className='sr-only'>登出</span>
-                  </SidebarMenuButton>
+                  <AccountMenu
+                    email={email}
+                    userName={userName ?? email}
+                    userInitial={userInitial ?? ''}
+                    showTooltip={!isMobile}
+                    onSelect={closeMobile}
+                  />
                 ) : (
                   <SidebarMenuButton
                     render={<FullPageLink href='/login' />}
-                    className='size-8! justify-center rounded-[9px]! p-0! text-muted-foreground transition-colors hover:bg-brand/15 hover:text-brand'
+                    className='size-9! justify-center rounded-[10px]! p-0! text-muted-foreground hover:bg-brand/15 hover:text-brand'
                     tooltip={{ children: '登录', hidden: isMobile }}
                   >
                     <LogIn className='size-4' />
@@ -249,7 +325,7 @@ function AppSidebar(data: SidebarData) {
           </SidebarFooter>
         </Sidebar>
 
-        {/* 二级菜单：展示当前选中应用的子菜单与底部账号卡片 */}
+        {/* 二级菜单：展示当前选中应用的子菜单 */}
         <Sidebar
           collapsible='none'
           className='w-auto min-w-0 flex-1 group-data-[collapsible=icon]:hidden'
@@ -270,7 +346,7 @@ function AppSidebar(data: SidebarData) {
             </div>
             <div
               aria-hidden='true'
-              className='mt-2 h-px bg-gradient-to-r from-white/[0.08] via-white/[0.04] to-transparent'
+              className='mt-2 h-px bg-gradient-to-r from-foreground/[0.08] via-foreground/[0.04] to-transparent'
             />
           </SidebarHeader>
 
@@ -282,74 +358,6 @@ function AppSidebar(data: SidebarData) {
               closeMobile={closeMobile}
             />
           </SidebarContent>
-
-          {/* 底部账号卡片 / 登录入口 */}
-          <SidebarFooter className='p-2.5 pt-2'>
-            <div
-              aria-hidden='true'
-              className='mb-2 h-px bg-gradient-to-r from-white/[0.08] via-white/[0.04] to-transparent'
-            />
-            {email ? (
-              <div className='flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.025] p-2 transition-colors hover:border-white/[0.11] hover:bg-white/[0.04]'>
-                <div className='flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/30 to-violet-500/30 text-xs font-semibold text-foreground ring-1 ring-white/15 select-none'>
-                  {userInitial}
-                </div>
-                <div className='min-w-0 flex-1'>
-                  <p className='truncate text-xs leading-tight font-medium text-foreground'>
-                    {userName}
-                  </p>
-                  <p className='mt-0.5 truncate text-[11px] leading-tight text-muted-foreground/70'>
-                    {email}
-                  </p>
-                </div>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Link
-                        to='/settings'
-                        aria-label='设置'
-                        onClick={closeMobile}
-                        className='flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/75 transition-colors hover:bg-white/10 hover:text-foreground'
-                      />
-                    }
-                  >
-                    <Settings className='size-3.5' />
-                  </TooltipTrigger>
-                  <TooltipContent side='top'>设置</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        type='button'
-                        aria-label='退出登录'
-                        onClick={signOut}
-                        className='flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/75 transition-colors hover:bg-destructive/15 hover:text-destructive'
-                      />
-                    }
-                  >
-                    <LogOut className='size-3.5' />
-                  </TooltipTrigger>
-                  <TooltipContent side='top'>退出登录</TooltipContent>
-                </Tooltip>
-              </div>
-            ) : (
-              <a
-                href='/login'
-                onClick={closeMobile}
-                className='group flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 transition-all hover:border-brand/40 hover:bg-brand/10'
-              >
-                <div className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-brand'>
-                  <LogIn className='size-3.5' />
-                </div>
-                <div className='min-w-0 flex-1'>
-                  <p className='text-xs font-medium text-foreground'>登录工作台</p>
-                  <p className='text-[11px] text-muted-foreground/75'>管理导航、小说与项目</p>
-                </div>
-                <ArrowRight className='size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand' />
-              </a>
-            )}
-          </SidebarFooter>
         </Sidebar>
       </div>
     </Sidebar>
