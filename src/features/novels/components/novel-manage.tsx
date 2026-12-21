@@ -151,7 +151,7 @@ export function NovelManage({ detail }: { detail: NovelDetail }) {
           <NovelCover
             src={detail.cover}
             name={detail.name}
-            className='w-28 shrink-0 shadow-xl shadow-black/40 sm:w-32'
+            className='w-28 shrink-0 shadow-lg shadow-black/20 sm:w-32 dark:shadow-xl dark:shadow-black/40'
           />
           <div className='flex min-w-0 flex-1 flex-col justify-between gap-3'>
             <div className='space-y-2.5'>
