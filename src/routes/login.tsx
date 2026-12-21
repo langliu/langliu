@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { Clapperboard, Command } from 'lucide-react'
 import { z } from 'zod'
 
+import { ThemeToggle } from '~/app/theme-toggle'
 import { LoginForm } from '~/auth/login-form'
 import { getSession, needsSetup } from '~/auth/session'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
@@ -39,6 +40,7 @@ function LoginPage() {
         aria-hidden='true'
         className='pointer-events-none absolute right-1/4 -bottom-40 h-72 w-96 rounded-full bg-violet-500/10 blur-[110px]'
       />
+      <ThemeToggle className='absolute top-5 right-5 z-20 size-9 rounded-[10px]' />
 
       <div className='animate-enter relative z-10 flex w-full max-w-sm flex-col items-center gap-6'>
         <div className='flex flex-col items-center gap-2.5 text-center'>

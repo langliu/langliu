@@ -19,7 +19,7 @@ export function FullPageLink({ children, ...props }: ComponentProps<'a'>) {
 }
 
 const navButtonClass =
-  'h-9 rounded-[9px] px-2.5 gap-2.5 text-[13px] text-sidebar-foreground/75 transition-all duration-150 hover:bg-white/[0.05] hover:text-foreground data-active:bg-white/[0.08]! data-active:font-medium data-active:text-foreground! data-active:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] data-active:ring-1 data-active:ring-white/[0.09] [&>svg]:size-4 [&>svg]:text-muted-foreground/75 hover:[&>svg]:text-foreground/90 data-active:[&>svg]:text-brand!'
+  'h-9 rounded-[9px] px-2.5 gap-2.5 text-[13px] text-sidebar-foreground/75 transition-all duration-150 hover:bg-foreground/[0.05] hover:text-foreground data-active:bg-foreground/[0.08]! data-active:font-medium data-active:text-foreground! data-active:shadow-[inset_0_1px_0_hsl(var(--foreground)/0.08)] data-active:ring-1 data-active:ring-foreground/[0.09] [&>svg]:size-4 [&>svg]:text-muted-foreground/75 hover:[&>svg]:text-foreground/90 data-active:[&>svg]:text-brand!'
 
 function CountPill({ count, active }: { count: number; active: boolean }) {
   return (
@@ -28,7 +28,7 @@ function CountPill({ count, active }: { count: number; active: boolean }) {
         'ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-medium tabular-nums transition-colors',
         active
           ? 'bg-brand/18 text-brand'
-          : 'bg-white/4 text-muted-foreground/70 group-hover/menu-button:bg-white/[0.07] group-hover/menu-button:text-muted-foreground',
+          : 'bg-foreground/[0.04] text-muted-foreground/70 group-hover/menu-button:bg-foreground/[0.07] group-hover/menu-button:text-muted-foreground',
       )}
     >
       {count}

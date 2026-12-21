@@ -1,10 +1,14 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-@custom-variant dark (&:is(.dark *));
+/* dark: 变体看「最近的主题祖先」：阅读器在深色页面里套一层 .light（或反过来）时，内部组件仍按阅读器主题走。
+   :where 把 :not 的权重归零，保持与原来 &:is(.dark *) 相同的优先级。 */
+@custom-variant dark (&:is(.dark *):where(:not(:is(.dark .light *))));
 
-/* 浅色与深色主题变量：深色为主视觉，带微妙冷灰层级与靛蓝点缀 */
-:root {
+/* 浅色与深色主题变量：由 <html> 上的 .dark 类切换；.light 供嵌套区域（如阅读器）在深色页面内局部回到浅色 */
+:root,
+.light {
+  color-scheme: light;
   --background: 240 10% 99%;
   --foreground: 240 10% 6%;
   --card: 0 0% 100%;
@@ -38,6 +42,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: 240 8% 6.5%;
   --foreground: 240 6% 96%;
   --card: 240 7% 9.5%;
@@ -285,6 +290,17 @@
 
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  /* 主题切换的瞬间关掉全页过渡：各元素 transition 时长不一，否则会看到半明半暗的中间态。
+     只关过渡不关动画（否则恢复时入场动画会重播）；日月图标的形变保留。 */
+  .theme-switching,
+  .theme-switching::before,
+  .theme-switching::after,
+  .theme-switching :not(:where([data-theme-icon], [data-theme-icon] *)),
+  .theme-switching :not(:where([data-theme-icon], [data-theme-icon] *))::before,
+  .theme-switching :not(:where([data-theme-icon], [data-theme-icon] *))::after {
+    transition: none !important;
   }
 }
 

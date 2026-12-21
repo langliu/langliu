@@ -955,6 +955,9 @@ export function Reader({
   }, [chapter.chapter.id])
 
   const themeStyle = THEME_CONFIG[prefs.theme]
+  // 阅读器自带昼夜：根节点与两个抽屉（渲染在 body 末尾的 portal 里）都按当前排版主题局部声明主题变量，
+  // 这样抽屉里的通用组件不会跟随应用级白天/黑夜设置，而始终与阅读页面一致
+  const themeScope = themeStyle.isDark ? 'dark' : 'light'
   const overallPercent =
     detail.chapterCount > 0 ? Math.round((chapter.index / detail.chapterCount) * 100) : 0
   const chapterPercent = Math.round(scrollProgress * 100)
@@ -1013,6 +1016,7 @@ export function Reader({
     <div
       className={cn(
         'relative flex min-h-svh flex-col transition-colors duration-300',
+        themeScope,
         themeStyle.page,
       )}
     >
@@ -1500,7 +1504,7 @@ export function Reader({
 
       {/* 排版与主题设置面板 */}
       <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <SheetContent side='right' className='w-80 sm:max-w-80'>
+        <SheetContent side='right' className={cn('w-80 sm:max-w-80', themeScope)}>
           <SheetHeader>
             <SheetTitle>阅读排版</SheetTitle>
             <SheetDescription>个性化设置会自动保存在当前设备。</SheetDescription>
@@ -1707,7 +1711,7 @@ export function Reader({
 
       {/* 目录与书签抽屉 */}
       <Sheet open={tocOpen} onOpenChange={setTocOpen}>
-        <SheetContent side='left' className='w-80 gap-0 sm:max-w-96'>
+        <SheetContent side='left' className={cn('w-80 gap-0 sm:max-w-96', themeScope)}>
           <SheetHeader className='space-y-3 pb-3'>
             <div>
               <SheetTitle className='truncate pr-6'>{detail.name}</SheetTitle>
