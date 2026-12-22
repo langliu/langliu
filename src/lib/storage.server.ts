@@ -7,7 +7,7 @@ import { env } from 'cloudflare:workers'
 type ImageBucket = {
   put(
     key: string,
-    value: Blob | Uint8Array,
+    value: Blob | Uint8Array | ArrayBuffer,
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>
   get(key: string): Promise<{
@@ -21,4 +21,9 @@ type ImageBucket = {
 /** 小说封面、正文插图、任务图片与 AI 生成图片的对象存储；void.config 里声明为 COVERS 绑定，未配置时返回 null。 */
 export function getImageBucket(): ImageBucket | null {
   return (env as { COVERS?: ImageBucket }).COVERS ?? null
+}
+
+/** Cloudflare Images 绑定，用来把原图缩成缩略图；void.config 里声明为 IMAGES 绑定，未配置时返回 null。 */
+export function getImageTransformer(): VoidImagesBinding | null {
+  return (env as { IMAGES?: VoidImagesBinding }).IMAGES ?? null
 }

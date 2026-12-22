@@ -42,7 +42,9 @@ import {
   imageModelLabel,
   imageModels,
   imageRatios,
+  imageUrl,
   imageSizes,
+  imageThumbnailUrl,
   promptMax,
   referenceImageAccept,
   referenceImageLimit,
@@ -77,6 +79,12 @@ function aspectRatio(resolution: string) {
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
   const divisor = gcd(w, h)
   return divisor ? `${w / divisor}:${h / divisor}` : ''
+}
+
+/** "1776x2368" → { width, height }，没有记录时返回 null；用作 img 的宽高属性预留位置。 */
+function dimensions(resolution: string) {
+  const match = /^(\d+)x(\d+)$/.exec(resolution)
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : null
 }
 
 // Seedream 5.5 当前预设按分估算：https://docs.volcengine.com/docs/ark/model-pricing?lang=zh
@@ -526,10 +534,8 @@ export function ImageHistory({ images }: { images: GeneratedImage[] }) {
               const ratio = aspectRatio(image.resolution)
               return (
                 <li key={image.id} className='group relative mb-3 break-inside-avoid'>
-                  <img
-                    src={`/images/${image.id}`}
-                    alt={image.prompt}
-                    loading='lazy'
+                  <ThumbnailImage
+                    image={image}
                     className='h-auto w-full rounded-xl ring-1 ring-foreground/10'
                   />
                   <button
@@ -571,10 +577,10 @@ export function ImageHistory({ images }: { images: GeneratedImage[] }) {
           <Dialog.Portal>
             <Dialog.Popup className='dark fixed inset-0 z-50 flex h-dvh flex-col bg-neutral-950 text-neutral-100 outline-none md:flex-row'>
               <div className='flex min-h-0 min-w-0 flex-1 items-center justify-center p-3 md:p-8'>
-                <img
-                  src={`/images/${preview.id}`}
+                <FullImage
+                  image={preview}
                   alt='生成图片预览'
-                  className='max-h-full max-w-full rounded-lg object-contain shadow-2xl ring-1 ring-white/10'
+                  className='max-h-full w-auto max-w-full rounded-lg object-contain shadow-2xl ring-1 ring-white/10'
                 />
               </div>
               <div className='flex max-h-[52dvh] flex-col border-t border-white/10 bg-neutral-900 md:max-h-none md:w-84 md:border-t-0 md:border-l xl:w-96'>
@@ -643,7 +649,7 @@ export function ImageHistory({ images }: { images: GeneratedImage[] }) {
 }
 
 function ImageLinks({ image }: { image: GeneratedImage }) {
-  const url = `/images/${image.id}`
+  const url = imageUrl(image.id)
   return (
     <>
       {' '}
@@ -673,13 +679,59 @@ type ImageActionsProps = {
   onDelete: (image: GeneratedImage) => void
 }
 
+/**
+ * 网格里只加载缩略图；缩略图拿不到（如未配置 Images 绑定）时改用原图。
+ * SSR 下图片的 error 事件可能早于水合触发，所以挂载后还要检查一次是否已经加载失败。
+ */
+function ThumbnailImage({ image, className }: { image: GeneratedImage; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <img
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) setFailed(true)
+      }}
+      src={failed ? imageUrl(image.id) : imageThumbnailUrl(image.id)}
+      alt={image.prompt}
+      {...dimensions(image.resolution)}
+      loading='lazy'
+      decoding='async'
+      className={className}
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+/**
+ * 查看大图：原图加载完成前先用缩略图铺底（背景图随同一尺寸的盒子缩放），
+ * 原图只在打开时才开始请求。宽高属性让盒子在原图到达前就有正确的比例。
+ */
+function FullImage({
+  image,
+  alt,
+  className,
+}: {
+  image: GeneratedImage
+  alt: string
+  className?: string
+}) {
+  return (
+    <img
+      src={imageUrl(image.id)}
+      alt={alt}
+      {...dimensions(image.resolution)}
+      decoding='async'
+      className={cn('h-auto w-auto bg-contain bg-center bg-no-repeat', className)}
+      style={{ backgroundImage: `url("${imageThumbnailUrl(image.id)}")` }}
+    />
+  )
+}
+
 function ResultView({ image, onReuse, onDelete }: ImageActionsProps) {
-  const url = `/images/${image.id}`
   return (
     <Card className='overflow-hidden'>
       <div className='flex items-center justify-center bg-muted/40 p-3 sm:p-4'>
-        <img
-          src={url}
+        <FullImage
+          image={image}
           alt={image.prompt}
           className='max-h-[calc(100dvh-19rem)] w-auto max-w-full rounded-md object-contain'
         />

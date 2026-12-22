@@ -116,12 +116,30 @@ export const referenceImageSchema = z
   )
 
 const imageKey =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|webp|gif|avif)$/
+  /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(png|jpg|webp|gif|avif)$/
+/** 原图 key（<uuid>.<ext>）里的 uuid；非法 key 返回 undefined。 */
+export function imageKeyUuid(key: string) {
+  return imageKey.exec(key)?.[1]
+}
 export function imageContentType(key: string) {
-  const ext = imageKey.exec(key)?.[1] as ImageExtension | undefined
+  const ext = imageKey.exec(key)?.[2] as ImageExtension | undefined
   return ext ? imageMimeForExt(ext) : undefined
+}
+
+export function imageUrl(key: string) {
+  return `/images/${key}`
+}
+
+/** 缩略图访问路径：与原图共用同一个 key，服务端据此找到原图并生成 WebP 缩略图。 */
+export function imageThumbnailUrl(key: string) {
+  return `/image-thumbnails/${key}`
 }
 
 export function imageObjectKey(ownerId: string, key: string) {
   return `images/${encodeURIComponent(ownerId)}/${key}`
+}
+
+/** 缩略图对象 key：统一存 WebP，放在原图同级的 thumbs/ 目录下。 */
+export function imageThumbnailObjectKey(ownerId: string, uuid: string) {
+  return `images/${encodeURIComponent(ownerId)}/thumbs/${uuid}.webp`
 }

@@ -7,8 +7,15 @@ import { imageExtensionFromBytes, imageMimeForExt } from '~/lib/image-format'
 import { getImageBucket } from '~/lib/storage.server'
 
 import { generateWithBailian } from './bailian.server'
-import { imageObjectKey, imageModels, type GenerateOptions } from './model'
+import {
+  imageKeyUuid,
+  imageObjectKey,
+  imageModels,
+  imageThumbnailObjectKey,
+  type GenerateOptions,
+} from './model'
 import { generateWithSeedream } from './seedream.server'
+import { storeThumbnail } from './thumbnail.server'
 
 const LIST_LIMIT = 200
 
@@ -48,6 +55,7 @@ export async function createImage(
   await bucket.put(imageObjectKey(ownerId, id), bytes, {
     httpMetadata: { contentType: imageMimeForExt(ext) },
   })
+  await storeThumbnail(ownerId, id, new Blob([bytes]).stream())
   const [record] = await db
     .insert(generatedImage)
     .values({
@@ -69,5 +77,12 @@ export async function removeImage(db: Database, ownerId: string, id: string) {
     .where(and(eq(generatedImage.id, id), eq(generatedImage.ownerId, ownerId)))
     .returning({ id: generatedImage.id })
   if (!deleted) throw new Error('图片不存在或已被删除')
-  await getImageBucket()?.delete(imageObjectKey(ownerId, id))
+  const bucket = getImageBucket()
+  const uuid = imageKeyUuid(id)
+  if (bucket && uuid) {
+    await Promise.all([
+      bucket.delete(imageObjectKey(ownerId, id)),
+      bucket.delete(imageThumbnailObjectKey(ownerId, uuid)),
+    ])
+  }
 }

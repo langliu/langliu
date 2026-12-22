@@ -24,5 +24,7 @@ export default defineConfig({
     ],
     // 封面、插图、任务图片和 AI 生图共用的 R2 桶。
     r2_buckets: [{ binding: 'COVERS', bucket_name: 'nav-covers' }],
+    // AI 生图的缩略图由 Images 绑定生成；本地开发走离线模拟器，不计费。
+    images: { binding: 'IMAGES' },
   },
 })

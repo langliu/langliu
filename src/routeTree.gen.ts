@@ -18,6 +18,7 @@ import { Route as AuthIndexRouteImport } from './routes/_auth/index'
 import { Route as AuthAppRouteImport } from './routes/_auth/_app'
 import { Route as ApiNovelProgressRouteImport } from './routes/api/novel-progress'
 import { Route as CoversKeyRouteImport } from './routes/covers.$key'
+import { Route as ImageThumbnailsKeyRouteImport } from './routes/image-thumbnails.$key'
 import { Route as ImagesKeyRouteImport } from './routes/images.$key'
 import { Route as NovelImagesKeyRouteImport } from './routes/novel-images.$key'
 import { Route as PlanImagesKeyRouteImport } from './routes/plan-images.$key'
@@ -81,6 +82,11 @@ const ApiNovelProgressRoute = ApiNovelProgressRouteImport.update({
 const CoversKeyRoute = CoversKeyRouteImport.update({
   id: '/covers/$key',
   path: '/covers/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImageThumbnailsKeyRoute = ImageThumbnailsKeyRouteImport.update({
+  id: '/image-thumbnails/$key',
+  path: '/image-thumbnails/$key',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImagesKeyRoute = ImagesKeyRouteImport.update({
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/video': typeof VideoRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
+  '/image-thumbnails/$key': typeof ImageThumbnailsKeyRoute
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -231,6 +238,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthIndexRoute
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
+  '/image-thumbnails/$key': typeof ImageThumbnailsKeyRoute
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -259,6 +267,7 @@ export interface FileRoutesById {
   '/_auth/_app': typeof AuthAppRouteWithChildren
   '/api/novel-progress': typeof ApiNovelProgressRoute
   '/covers/$key': typeof CoversKeyRoute
+  '/image-thumbnails/$key': typeof ImageThumbnailsKeyRoute
   '/images/$key': typeof ImagesKeyRoute
   '/novel-images/$key': typeof NovelImagesKeyRoute
   '/plan-images/$key': typeof PlanImagesKeyRoute
@@ -292,6 +301,7 @@ export interface FileRouteTypes {
     | '/video'
     | '/api/novel-progress'
     | '/covers/$key'
+    | '/image-thumbnails/$key'
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -322,6 +332,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/novel-progress'
     | '/covers/$key'
+    | '/image-thumbnails/$key'
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/_auth/_app'
     | '/api/novel-progress'
     | '/covers/$key'
+    | '/image-thumbnails/$key'
     | '/images/$key'
     | '/novel-images/$key'
     | '/plan-images/$key'
@@ -381,6 +393,7 @@ export interface RootRouteChildren {
   VideoRoute: typeof VideoRoute
   ApiNovelProgressRoute: typeof ApiNovelProgressRoute
   CoversKeyRoute: typeof CoversKeyRoute
+  ImageThumbnailsKeyRoute: typeof ImageThumbnailsKeyRoute
   ImagesKeyRoute: typeof ImagesKeyRoute
   NovelImagesKeyRoute: typeof NovelImagesKeyRoute
   PlanImagesKeyRoute: typeof PlanImagesKeyRoute
@@ -450,6 +463,13 @@ declare module '@tanstack/react-router' {
       path: '/covers/$key'
       fullPath: '/covers/$key'
       preLoaderRoute: typeof CoversKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/image-thumbnails/$key': {
+      id: '/image-thumbnails/$key'
+      path: '/image-thumbnails/$key'
+      fullPath: '/image-thumbnails/$key'
+      preLoaderRoute: typeof ImageThumbnailsKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/images/$key': {
@@ -705,6 +725,7 @@ const rootRouteChildren: RootRouteChildren = {
   VideoRoute: VideoRoute,
   ApiNovelProgressRoute: ApiNovelProgressRoute,
   CoversKeyRoute: CoversKeyRoute,
+  ImageThumbnailsKeyRoute: ImageThumbnailsKeyRoute,
   ImagesKeyRoute: ImagesKeyRoute,
   NovelImagesKeyRoute: NovelImagesKeyRoute,
   PlanImagesKeyRoute: PlanImagesKeyRoute,
