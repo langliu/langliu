@@ -13,7 +13,6 @@ import {
   imageModels,
   imageRatios,
   imageSizes,
-  promptMax,
   referenceImageLimit,
   referenceImageSchema,
 } from './model'
@@ -35,7 +34,7 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
       description:
         '按文字描述生成图片（支持 Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，并以图片内容返回。',
       inputSchema: {
-        prompt: z.string().trim().min(1).max(promptMax),
+        prompt: z.string().trim().min(1),
         model: z
           .enum(imageModelIds)
           .default('seedream-5-5')

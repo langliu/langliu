@@ -98,8 +98,6 @@ export const generateOptionsSchema = z
   })
 export type GenerateOptions = z.infer<typeof generateOptionsSchema>
 
-/** 官方建议中文 ≤300 字、英文 ≤600 词，接口没有硬上限，这里只防极端输入。 */
-export const promptMax = 2000
 export const referenceImageLimit = 10
 export const referenceImageMaxBytes = 5 * 1024 * 1024
 export const referenceImageAccept = 'image/png,image/jpeg,image/webp,image/gif'

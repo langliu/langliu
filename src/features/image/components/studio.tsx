@@ -45,7 +45,6 @@ import {
   imageUrl,
   imageSizes,
   imageThumbnailUrl,
-  promptMax,
   referenceImageAccept,
   referenceImageLimit,
   referenceImageMaxBytes,
@@ -223,7 +222,6 @@ export function ImageStudio({
                 <Textarea
                   id='image-prompt'
                   required
-                  maxLength={promptMax}
                   placeholder='描述想要的画面；不指定比例时由模型自行判断'
                   className='field-sizing-fixed h-32 resize-none overflow-y-auto overscroll-contain'
                   value={prompt}

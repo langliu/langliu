@@ -3,19 +3,10 @@ import { z } from 'zod'
 
 import { authMiddleware } from '~/auth/session'
 
-import {
-  generateOptionsSchema,
-  promptMax,
-  referenceImageLimit,
-  referenceImageSchema,
-} from './model'
+import { generateOptionsSchema, referenceImageLimit, referenceImageSchema } from './model'
 
 const generateInput = generateOptionsSchema.extend({
-  prompt: z
-    .string()
-    .trim()
-    .min(1, '请填写画面描述')
-    .max(promptMax, `画面描述不能超过 ${promptMax} 字`),
+  prompt: z.string().trim().min(1, '请填写画面描述'),
   images: z
     .array(referenceImageSchema)
     .max(referenceImageLimit, `参考图最多 ${referenceImageLimit} 张`)
