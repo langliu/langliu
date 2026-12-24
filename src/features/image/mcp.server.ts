@@ -32,7 +32,7 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
     {
       title: 'AI 生图',
       description:
-        '按文字描述生成图片（支持 Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，并以图片内容返回。',
+        '按文字描述生成图片（支持 Muse Image 2、Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，并以图片内容返回。',
       inputSchema: {
         prompt: z.string().trim().min(1),
         model: z
@@ -47,8 +47,13 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
         background: z
           .enum(imageBackgrounds)
           .default('auto')
-          .describe('背景：auto / transparent（透明通道，仅支持 png）/ opaque，默认 auto'),
-        watermark: z.boolean().default(false).describe('是否加“AI 生成”水印，默认 false'),
+          .describe(
+            '仅方舟支持背景：auto / transparent（透明通道，仅支持 png）/ opaque，默认 auto',
+          ),
+        watermark: z
+          .boolean()
+          .default(false)
+          .describe('是否加“AI 生成”水印，默认 false，Muse Image 2 不支持'),
         image: z
           .array(referenceImageSchema)
           .max(referenceImageLimit)

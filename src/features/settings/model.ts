@@ -21,6 +21,11 @@ export const settingDefs: SettingDef[] = [
     label: '阿里百炼 API Key',
     hint: '用于千问图像 / 万相生图（Token Plan），在百炼控制台创建',
   },
+  {
+    key: 'openrouter_api_key',
+    label: 'OpenRouter API Key',
+    hint: '用于 Muse Image 2 生图，在 openrouter.ai/settings/keys 创建',
+  },
 ]
 
 /** 前端只展示打码后的 Key */

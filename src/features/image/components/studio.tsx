@@ -112,13 +112,15 @@ export function ImageStudio({
   providers,
 }: {
   images: GeneratedImage[]
-  providers: { ark: boolean; bailian: boolean }
+  providers: Record<(typeof imageModels)[ImageModelId]['provider'], boolean>
 }) {
   const generate = useServerFn(generateImage)
   const remove = useServerFn(deleteImage)
   const router = useRouter()
   const [prompt, setPrompt] = useState('')
-  const [model, setModel] = useState<ImageModelId>('seedream-5-5')
+  const [model, setModel] = useState<ImageModelId>(
+    () => imageModelIds.find((id) => providers[imageModels[id].provider]) ?? 'seedream-5-5',
+  )
   const [ratio, setRatio] = useState<ImageRatio>('auto')
   const [size, setSize] = useState<ImageSize>('2K')
   const [outputFormat, setOutputFormat] = useState<ImageFormat>('png')
@@ -205,14 +207,16 @@ export function ImageStudio({
   }
 
   // 百炼模型固定输出 PNG，分辨率按比例换算，不提供格式/背景选项
-  const isArk = imageModels[model].provider === 'ark'
-  const providerConfigured = providers[imageModels[model].provider]
+  const { provider, label } = imageModels[model]
+  const isArk = provider === 'ark'
+  const isOpenRouter = provider === 'openrouter'
+  const providerConfigured = providers[provider]
   const canGenerate = providerConfigured && !pending && prompt.trim().length > 0
   const cost = estimateCost(size, references.length)
 
   return (
     <div className='flex min-h-full flex-col'>
-      <PageHeader title='AI 生图' description='Seedream 5.5' />
+      <PageHeader title='AI 生图' description={label} />
       <div className='grid flex-1 items-start gap-4 p-4 md:px-6 lg:grid-cols-[340px_minmax(0,1fr)]'>
         <Card className='lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-6rem)]'>
           <CardContent className='flex min-h-0 flex-col overflow-y-auto overscroll-contain'>
@@ -255,7 +259,7 @@ export function ImageStudio({
               <fieldset className='space-y-2'>
                 <legend className='flex w-full items-center justify-between text-sm font-medium'>
                   图片比例
-                  {ratio !== 'auto' && (
+                  {!isOpenRouter && ratio !== 'auto' && (
                     <span className='text-xs font-normal text-muted-foreground tabular-nums'>
                       {(isArk
                         ? imageDimensions[ratio][size]
@@ -321,10 +325,14 @@ export function ImageStudio({
                   <Label>输出格式</Label>
                   <Select<ImageFormat>
                     value={outputFormat}
-                    onValueChange={(value) => value && setOutputFormat(value)}
+                    onValueChange={(value) => {
+                      if (!value) return
+                      setOutputFormat(value)
+                      if (value === 'jpeg' && background === 'transparent') setBackground('auto')
+                    }}
                     items={formatItems}
                   >
-                    <SelectTrigger className='w-full' disabled={!isArk}>
+                    <SelectTrigger className='w-full' disabled={provider === 'bailian'}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -332,7 +340,7 @@ export function ImageStudio({
                         <SelectItem
                           key={item}
                           value={item}
-                          disabled={item === 'jpeg' && background === 'transparent'}
+                          disabled={isArk && item === 'jpeg' && background === 'transparent'}
                         >
                           {formatItems[item]}
                         </SelectItem>
@@ -343,7 +351,7 @@ export function ImageStudio({
                 <div className='space-y-2'>
                   <Label>背景</Label>
                   <Select<ImageBackground>
-                    value={background}
+                    value={isArk ? background : 'auto'}
                     onValueChange={(value) => {
                       if (!value) return
                       setBackground(value)
@@ -365,12 +373,12 @@ export function ImageStudio({
                   </Select>
                 </div>
               </div>
-              {background === 'transparent' ? (
+              {isArk && background === 'transparent' ? (
                 <p className='text-xs text-muted-foreground'>
                   透明背景只支持 PNG，输出格式已自动切换。
                 </p>
               ) : null}
-              {!isArk ? (
+              {provider === 'bailian' ? (
                 <p className='text-xs text-muted-foreground'>
                   百炼模型固定输出 PNG；分辨率按比例换算（千问图像 3.0 Pro 支持 512²–2048²
                   像素），格式与背景选项不可用。
@@ -378,7 +386,12 @@ export function ImageStudio({
               ) : null}
               <div className='flex items-center justify-between'>
                 <Label htmlFor='image-watermark'>水印</Label>
-                <Switch id='image-watermark' checked={watermark} onCheckedChange={setWatermark} />
+                <Switch
+                  id='image-watermark'
+                  disabled={isOpenRouter}
+                  checked={!isOpenRouter && watermark}
+                  onCheckedChange={setWatermark}
+                />
               </div>
               <div className='space-y-2'>
                 <div className='flex items-center justify-between gap-2'>
@@ -428,9 +441,9 @@ export function ImageStudio({
                   </ul>
                 ) : null}
               </div>
-              {!(providers.ark || providers.bailian) ? (
+              {!providerConfigured ? (
                 <p className='text-sm text-muted-foreground'>
-                  尚未配置 ARK_API_KEY 或 BAILIAN_API_KEY，暂时无法生成图片。
+                  请先在设置页配置生图服务的 API Key，再选择已配置的模型。
                 </p>
               ) : null}
               {error ? (

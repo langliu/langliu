@@ -25,7 +25,11 @@ export const listImages = createServerFn({ method: 'GET' })
     const [images, keys] = await Promise.all([loadGallery(db, ownerId), resolveApiKeys(db)])
     return {
       images,
-      providers: { ark: Boolean(keys.ark_api_key), bailian: Boolean(keys.bailian_api_key) },
+      providers: {
+        ark: Boolean(keys.ark_api_key),
+        bailian: Boolean(keys.bailian_api_key),
+        openrouter: Boolean(keys.openrouter_api_key),
+      },
     }
   })
 

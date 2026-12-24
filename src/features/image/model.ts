@@ -64,13 +64,18 @@ export type ImageBackground = (typeof imageBackgrounds)[number]
 
 export const imageModelIds = [
   'seedream-5-5',
+  'meta/muse-image-2',
   'qwen-image-3.0-pro',
   'wan2.7-image',
   'wan2.7-image-pro',
 ] as const
 export type ImageModelId = (typeof imageModelIds)[number]
-export const imageModels: Record<ImageModelId, { provider: 'ark' | 'bailian'; label: string }> = {
+export const imageModels: Record<
+  ImageModelId,
+  { provider: 'ark' | 'bailian' | 'openrouter'; label: string }
+> = {
   'seedream-5-5': { provider: 'ark', label: 'Seedream 5.5' },
+  'meta/muse-image-2': { provider: 'openrouter', label: 'Muse Image 2' },
   'qwen-image-3.0-pro': { provider: 'bailian', label: '千问图像 3.0 Pro' },
   'wan2.7-image': { provider: 'bailian', label: '万相 2.7' },
   'wan2.7-image-pro': { provider: 'bailian', label: '万相 2.7 Pro' },

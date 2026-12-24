@@ -11,7 +11,7 @@
 | `/read`        | 阅读页：需登录。目录、上下章、字号、记住阅读进度                                                                                                                                                                                                                                                                                                               |
 | `/plan`        | 项目管理：需登录；个人项目、分组任务列表和看板，支持优先级与截止日期                                                                                                                                                                                                                                                                                           |
 | `/rss`         | RSS 阅读器：需登录。订阅 RSS / Atom 源，站内聚合标题和摘要，支持站内阅读全文（源未提供全文时跳原文）；打开文章自动记为已读，可收藏、改回未读和全部标记已读，列表按全部 / 未读 / 收藏切换并游标分页；每日北京时间 06:00 自动定时同步                                                                                                                            |
-| `/images`      | AI 生图：需登录。接入火山方舟 Seedream 5.5 与阿里百炼（千问图像 3.0 Pro、万相 2.7），可选括模型、图片比例（自动或 8 种预设，MCP 参数 `aspectRatio`）、分辨率（1K/1.5K/2K，Seedream）、输出格式（PNG/JPG）、背景（自动/透明/不透明）、水印，可附参考图做图生图；生成结果在右侧大图查看，历史任务在 `/images/history` 以瀑布流浏览；结果存入 R2 并按账号保留历史 |
+| `/images`      | AI 生图：需登录。接入 OpenRouter Muse Image 2、火山方舟 Seedream 5.5 与阿里百炼（千问图像 3.0 Pro、万相 2.7），可选模型、图片比例（自动或 8 种预设，MCP 参数 `aspectRatio`）、分辨率（1K/1.5K/2K，Seedream）、输出格式（PNG/JPG）、背景（自动/透明/不透明）、水印，可附参考图做图生图；生成结果在右侧大图查看，历史任务在 `/images/history` 以瀑布流浏览；结果存入 R2 并按账号保留历史 |
 | `/video`       | 影视导航：公开的静态资源目录                                                                                                                                                                                                                                                                                                                                   |
 | `/mcp`         | 个人导航、项目管理、小说和 AI 生图的 MCP 工具，Bearer Token 鉴权                                                                                                                                                                                                                                                                                               |
 | `/covers/$key` | 上传封面图片的读取出口（R2）                                                                                                                                                                                                                                                                                                                                   |
@@ -91,7 +91,7 @@ pnpm deploy             # = void deploy --platform cloudflare
 ```bash
 pnpm exec void secret put BETTER_AUTH_SECRET
 pnpm exec void secret put MCP_TOKEN
-# 可选：AI 生图（推荐在网页「设置」页配置；环境变量仅作兑底）
+# 可选：AI 生图（推荐在网页「设置」页配置；仅方舟和百炼可用环境变量兜底）
 pnpm exec void secret put ARK_API_KEY
 pnpm exec void secret put BAILIAN_API_KEY
 ```
@@ -122,10 +122,11 @@ MCP 客户端配置（例如 Claude Code / Cursor）：
 
 ## AI 生图（可选）
 
+- **OpenRouter Muse Image 2**：MCP 模型 ID 为 `meta/muse-image-2`，支持文生图、最多 10 张参考图、比例、1K/1.5K/2K 和 PNG/JPG；不支持背景和水印设置。API Key 仅从数据库读取。
 - **火山方舟 Seedream 5.5**：支持分辨率 / 输出格式 / 背景等完整选项。
 - **阿里百炼**：千问图像 3.0 Pro、万相 2.7 等模型，固定输出 PNG（约 2K），比例仍可选。
 
-Key 在登录后右上角「设置」页配置（存数据库，立即生效，无需重新部署）；也可用环境变量兜底：
+Key 在登录后右上角「设置」页配置（存数据库，立即生效，无需重新部署）；仅方舟和百炼可用环境变量兜底：
 
 结果存入 R2 的 `images/` 目录，通过 `/images/$key` 按账号私有读取。都不设置时页面提示未配置，不影响其他功能。
 

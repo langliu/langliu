@@ -14,6 +14,7 @@ import {
   imageThumbnailObjectKey,
   type GenerateOptions,
 } from './model'
+import { generateWithOpenRouter } from './openrouter.server'
 import { generateWithSeedream } from './seedream.server'
 import { storeThumbnail } from './thumbnail.server'
 
@@ -37,18 +38,15 @@ export async function createImage(
   if (!bucket) throw new Error('图片存储未配置。')
   const { provider } = imageModels[input.model]
   const keys = await resolveApiKeys(db)
-  const apiKey = provider === 'bailian' ? keys.bailian_api_key : keys.ark_api_key
-  if (!apiKey) {
-    throw new Error(
-      provider === 'bailian'
-        ? '未配置阿里百炼 API Key，请到设置页填写。'
-        : '未配置火山方舟 API Key，请到设置页填写。',
-    )
-  }
-  const { bytes, resolution } =
-    provider === 'bailian'
-      ? await generateWithBailian({ ...input, apiKey })
-      : await generateWithSeedream({ ...input, apiKey })
+  const generate = {
+    ark: generateWithSeedream,
+    bailian: generateWithBailian,
+    openrouter: generateWithOpenRouter,
+  }[provider]
+  const { bytes, resolution } = await generate({
+    ...input,
+    apiKey: keys[`${provider}_api_key`] ?? '',
+  })
   const ext = imageExtensionFromBytes(bytes)
   if (!ext) throw new Error('生图服务返回了无法识别的图片数据。')
   const id = `${crypto.randomUUID()}.${ext}`
