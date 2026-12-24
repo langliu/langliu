@@ -95,6 +95,7 @@ export type ImageQuality = (typeof imageQualities)[number]
 export const imageModelIds = [
   'seedream-5-5',
   'meta/muse-image-2',
+  'muse-image-2-ext',
   'x-ai/grok-imagine-image-2.0',
   'qwen-image-3.0-pro',
   'wan2.7-image',
@@ -102,7 +103,7 @@ export const imageModelIds = [
 ] as const
 export type ImageModelId = (typeof imageModelIds)[number]
 type ImageModel = {
-  provider: 'ark' | 'bailian' | 'openrouter'
+  provider: 'ark' | 'bailian' | 'openrouter' | 'apimart'
   label: string
   ratios: readonly ImageRatio[]
   sizes: readonly ImageSize[]
@@ -118,7 +119,7 @@ type ImageModel = {
   negativePrompt?: boolean
   maxSeed?: number
   promptExtend?: boolean
-  customSize?: { minPixels: number; maxPixels: number; maxRatio: number }
+  customSize?: { minPixels: number; maxPixels: number; maxRatio: number; alignment?: number }
   estimatePrice?: (options: GenerateOptions, referenceCount: number) => string
 }
 
@@ -150,6 +151,17 @@ export const imageModels: Record<ImageModelId, ImageModel> = {
     backgrounds: imageBackgrounds,
     watermark: true,
     maxReferences: 10,
+  },
+  'muse-image-2-ext': {
+    provider: 'apimart',
+    label: 'Muse Image 2.0 Ext · APIMart',
+    ratios: imageRatios.filter((ratio) => !ratio.includes('.')),
+    sizes: ['1K', '2K'],
+    formats: ['webp'],
+    backgrounds: [],
+    watermark: false,
+    maxReferences: 10,
+    customSize: { minPixels: 262144, maxPixels: 4608000, maxRatio: 4, alignment: 16 },
   },
   'meta/muse-image-2': {
     provider: 'openrouter',
@@ -244,7 +256,7 @@ export const generateOptionsSchema = z.object({
     .optional()
     .describe('自定义宽度，与 height 同传，覆盖比例和分辨率'),
   height: z.number().int().positive().optional().describe('自定义高度（像素）'),
-  outputFormat: z.enum(imageFormats).default('png'),
+  outputFormat: z.enum(imageFormats).optional(),
   background: z.enum(imageBackgrounds).default('auto'),
   // 方舟默认打“AI 生成”水印，这里默认关
   watermark: z.boolean().default(false),
@@ -289,7 +301,9 @@ export function normalizeImageOptions(
     outputFormat:
       background === 'transparent'
         ? 'png'
-        : (config.formats.find((item) => item === values.outputFormat) ?? 'png'),
+        : (config.formats.find((item) => item === values.outputFormat) ??
+          config.formats[0] ??
+          'png'),
     background,
     watermark: config.watermark && values.watermark === true,
   }
@@ -337,7 +351,9 @@ export function validateImageOptions(input: GenerateOptions, referenceCount: num
     }
     const maxPixels =
       config.editSizes && (referenceCount || input.group) ? 2048 ** 2 : limits.maxPixels
-    if (width * height < limits.minPixels || width * height > maxPixels) {
+    const alignment = limits.alignment ?? 1
+    const align = (side: number) => Math.ceil(side / alignment) * alignment
+    if (width * height < limits.minPixels || align(width) * align(height) > maxPixels) {
       throw new Error(`自定义尺寸总像素应在 ${limits.minPixels}–${maxPixels} 之间`)
     }
     if (Math.max(width, height) > Math.min(width, height) * limits.maxRatio) {
@@ -363,7 +379,7 @@ export function validateImageOptions(input: GenerateOptions, referenceCount: num
     throw new Error(`${config.label} 不支持该画质设置`)
   }
   if (valid.background !== input.background) throw new Error(`${config.label} 不支持设置背景`)
-  if (valid.outputFormat !== input.outputFormat) {
+  if (input.outputFormat !== undefined && valid.outputFormat !== input.outputFormat) {
     throw new Error(
       input.background === 'transparent'
         ? '透明背景只能输出 png'

@@ -10,6 +10,7 @@ import {
   PanelsTopLeft,
   Rss,
   History,
+  Settings,
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
@@ -39,6 +40,7 @@ export const apps = [
     icon: Clapperboard,
     authOnly: false,
   },
+  { key: 'settings', label: '设置', icon: Settings, authOnly: true },
 ] as const
 
 export type AppKey = (typeof apps)[number]['key']
@@ -55,6 +57,7 @@ export type SidebarData = {
 
 export function currentApp(pathname: string): AppKey {
   if (pathname === '/dashboard') return 'dashboard'
+  if (pathname === '/settings') return 'settings'
   if (pathname === '/nav') return 'nav'
   if (pathname.startsWith('/novels')) return 'novels'
   if (pathname === '/video') return 'video'
@@ -99,7 +102,7 @@ export function getAppMenu(
         all: { label: '今日概览', icon: LayoutGrid },
         groupLabel: '快捷入口',
         items: apps
-          .filter((item) => item.key !== 'dashboard')
+          .filter((item) => item.key !== 'dashboard' && item.key !== 'settings')
           .map(({ key, label, icon }) => ({ id: key, label, icon })),
       }
     case 'nav': {
@@ -174,6 +177,13 @@ export function getAppMenu(
         groupLabel: '图库',
         items: [{ id: 'history', label: '历史任务', count: imageCount, icon: History }],
         selectedId: pathname === '/images/history' ? 'history' : undefined,
+      }
+    case 'settings':
+      return {
+        subtitle: '全局设置',
+        all: { label: 'AI 生图服务', icon: Sparkles },
+        groupLabel: '',
+        items: [],
       }
     case 'video':
       return {

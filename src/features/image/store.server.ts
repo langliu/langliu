@@ -8,6 +8,7 @@ import type { Database } from '~/lib/db.server'
 import { imageExtensionFromBytes, imageMimeForExt } from '~/lib/image-format'
 import { getImageBucket } from '~/lib/storage.server'
 
+import { generateWithApimart } from './apimart.server'
 import { generateWithBailian } from './bailian.server'
 import {
   generateOptionsSchema,
@@ -57,10 +58,14 @@ export async function createImage(
     ark: generateWithSeedream,
     bailian: generateWithBailian,
     openrouter: generateWithOpenRouter,
+    apimart: generateWithApimart,
   }[provider]
   const options = generateOptionsSchema.parse(input)
+  options.outputFormat ??= imageModels[input.model].formats[0] ?? 'png'
   const results: ImageResult[] = await generate({
-    ...input,
+    ...options,
+    prompt: input.prompt,
+    images: input.images,
     apiKey: keys[`${provider}_api_key`] ?? '',
   })
   const count = options.count ?? 1

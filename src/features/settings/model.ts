@@ -22,6 +22,11 @@ export const settingDefs: SettingDef[] = [
     hint: '用于千问图像 / 万相生图（Token Plan），在百炼控制台创建',
   },
   {
+    key: 'apimart_api_key',
+    label: 'APIMart API Key',
+    hint: '用于 Muse Image 2.0 Ext 生图，在 apimart.ai 控制台创建',
+  },
+  {
     key: 'openrouter_api_key',
     label: 'OpenRouter API Key',
     hint: '用于 Muse Image 2 和 Grok Imagine Image 2.0 生图，在 openrouter.ai/settings/keys 创建',

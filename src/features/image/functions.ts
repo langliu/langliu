@@ -29,6 +29,7 @@ export const listImages = createServerFn({ method: 'GET' })
         ark: Boolean(keys.ark_api_key),
         bailian: Boolean(keys.bailian_api_key),
         openrouter: Boolean(keys.openrouter_api_key),
+        apimart: Boolean(keys.apimart_api_key),
       },
     }
   })

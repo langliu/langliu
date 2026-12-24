@@ -23,6 +23,7 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select'
@@ -67,11 +68,16 @@ type StudioPreferences = {
   options: Partial<Record<ImageModelId, GenerateOptions>>
 }
 
+const providerLabels = {
+  ark: '火山方舟',
+  openrouter: 'OpenRouter',
+  apimart: 'APIMart',
+  bailian: '阿里百炼',
+}
 const preferencesKey = 'image-studio'
 const visibleRatioCount = 9
 const referenceMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const sizeItems = Object.fromEntries(imageSizes.map((size) => [size, size]))
-const modelItems = Object.fromEntries(imageModelIds.map((id) => [id, imageModels[id].label]))
 const qualityItems: Record<ImageQuality, string> = { auto: '自动', low: '低', medium: '中' }
 const formatItems: Record<ImageFormat, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WebP' }
 const backgroundItems: Record<ImageBackground, string> = {
@@ -202,10 +208,11 @@ export function ImageStudio({
   const fileInput = useRef<HTMLInputElement>(null)
   const current = results.find((image) => image.id === selected) ?? results[0]
 
+  const availableModels = imageModelIds.filter((id) => providers[imageModels[id].provider])
+  const modelGroups = Map.groupBy(availableModels, (id) => imageModels[id].provider)
+  const modelItems = Object.fromEntries(availableModels.map((id) => [id, imageModels[id].label]))
   const model =
-    preferences.model && providers[imageModels[preferences.model].provider]
-      ? preferences.model
-      : (imageModelIds.find((id) => providers[imageModels[id].provider]) ?? 'seedream-5-5')
+    availableModels.find((id) => id === preferences.model) ?? availableModels[0] ?? 'seedream-5-5'
   const config = imageModels[model]
   const { provider, label, ratios, sizes, formats, backgrounds, maxReferences } = config
   const draft = drafts[model] ?? {}
@@ -228,6 +235,10 @@ export function ImageStudio({
     if (provider === 'ark') resolution = seedreamDimensions(ratio, size)
     if (provider === 'bailian') resolution = bailianImageSize(ratio, size)
   }
+  const progress =
+    provider === 'apimart'
+      ? '正在等待 APIMart 返回图片，请勿关闭页面…'
+      : '正在生成，通常需要十几秒…'
   const providerConfigured = providers[provider]
   const canAddReferences = !pending && !reading && references.length < maxReferences
   const overLimit = references.length > maxReferences
@@ -358,18 +369,18 @@ export function ImageStudio({
 
   return (
     <div className='flex min-h-full flex-col'>
-      <PageHeader title='AI 生图' description={label} />
+      <PageHeader title='AI 生图' description={providerConfigured ? label : '未配置生图服务'} />
       <div className='grid flex-1 items-start gap-4 p-4 md:px-6 lg:grid-cols-[340px_minmax(0,1fr)]'>
         <Card className='lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-6rem)]'>
           <CardContent className='flex min-h-0 flex-col overflow-y-auto overscroll-contain'>
             <form className='flex min-h-0 flex-col gap-4' onSubmit={onSubmit}>
-              <div className='flex min-h-24 flex-col gap-2'>
+              <div className='flex shrink-0 flex-col gap-2'>
                 <Label htmlFor='image-prompt'>画面描述</Label>
                 <Textarea
                   id='image-prompt'
                   required
                   placeholder='描述想要的画面；不指定比例时由模型自行判断'
-                  className='field-sizing-fixed h-32 resize-none overflow-y-auto overscroll-contain'
+                  className='field-sizing-fixed h-40 resize-none overflow-y-auto overscroll-contain'
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                 />
@@ -377,26 +388,25 @@ export function ImageStudio({
               <div className='space-y-2'>
                 <Label htmlFor='image-model'>模型</Label>
                 <Select<ImageModelId>
-                  value={model}
+                  disabled={!providerConfigured}
+                  value={providerConfigured ? model : null}
                   onValueChange={(value) => value && updateOptions({ model: value })}
                   items={modelItems}
                 >
                   <SelectTrigger id='image-model' className='w-full'>
-                    <SelectValue />
+                    <SelectValue placeholder='请先配置 API Key' />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectGroup>
-                      {imageModelIds.map((id) => (
-                        <SelectItem
-                          key={id}
-                          value={id}
-                          disabled={!providers[imageModels[id].provider]}
-                        >
-                          {imageModels[id].label}
-                          {providers[imageModels[id].provider] ? '' : '（未配置）'}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
+                    {Array.from(modelGroups, ([provider, ids]) => (
+                      <SelectGroup key={provider}>
+                        <SelectLabel>{providerLabels[provider]}</SelectLabel>
+                        {ids.map((id) => (
+                          <SelectItem key={id} value={id}>
+                            {imageModels[id].label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -639,6 +649,12 @@ export function ImageStudio({
                   </ul>
                 ) : null}
               </div>
+              {provider === 'apimart' && (
+                <p className='text-xs text-muted-foreground'>
+                  每次生成 1 张 WebP。可用 @Image1、@Image2 引用参考图。
+                  {custom && '自定义宽高会分别向上对齐至 16 的倍数。'}
+                </p>
+              )}
               <AdvancedOptions
                 options={options}
                 draft={draft}
@@ -682,7 +698,7 @@ export function ImageStudio({
                   >
                     {pending ? <Loader2 className='animate-spin' /> : null}
                     {pending
-                      ? '生成中，通常需要十几秒…'
+                      ? progress
                       : estimatedPrice
                         ? `${action} · 约 ${estimatedPrice}`
                         : action}
@@ -711,7 +727,7 @@ export function ImageStudio({
           {pending ? (
             <div className='space-y-2'>
               <Skeleton className='aspect-[4/3] w-full rounded-xl' />
-              <p className='text-center text-sm text-muted-foreground'>正在生成，通常需要十几秒…</p>
+              <p className='text-center text-sm text-muted-foreground'>{progress}</p>
             </div>
           ) : current ? (
             <div className='space-y-3'>

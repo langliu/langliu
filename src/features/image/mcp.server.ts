@@ -28,7 +28,7 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
     {
       title: 'AI 生图',
       description:
-        '按文字描述生成图片（支持 Grok Imagine Image 2.0、Muse Image 2、Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，返回首张图片内容及所有结果的路径。',
+        '按文字描述生成图片（支持 Grok Imagine Image 2.0、OpenRouter Muse Image 2、APIMart Muse Image 2.0 Ext、Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，返回首张图片内容及所有结果的路径。',
       inputSchema: {
         prompt: z.string().trim().min(1),
         ...generateOptionsSchema.shape,

@@ -67,6 +67,12 @@ export function SidebarMenuGroups({
             onClick={closeMobile}
           />
         )
+      case 'settings':
+        return onVideo ? (
+          <FullPageLink href='/settings' onClick={closeMobile} />
+        ) : (
+          <Link to='/settings' onClick={closeMobile} />
+        )
       case 'nav':
         return onVideo ? (
           <FullPageLink

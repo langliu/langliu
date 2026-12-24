@@ -31,7 +31,7 @@ void test('restore compatible preferences but reject unsupported API combination
   assert.throws(() => validateImageOptions({ ...muse, watermark: true }, 0), /水印/)
   assert.throws(() => validateImageOptions({ ...muse, background: 'opaque' }, 0), /背景/)
   const seedream = normalizeImageOptions('seedream-5-5', muse, 0)
-  assert.deepEqual(seedream, generateOptionsSchema.parse({}))
+  assert.deepEqual(seedream, generateOptionsSchema.parse({ outputFormat: 'png' }))
   assert.throws(
     () => validateImageOptions({ ...seedream, outputFormat: 'jpeg', background: 'transparent' }, 0),
     /透明背景/,

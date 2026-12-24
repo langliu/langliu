@@ -11,7 +11,7 @@
 | `/read`        | 阅读页：需登录。目录、上下章、字号、记住阅读进度                                                                                                                                                                                                                                                                                                               |
 | `/plan`        | 项目管理：需登录；个人项目、分组任务列表和看板，支持优先级与截止日期                                                                                                                                                                                                                                                                                           |
 | `/rss`         | RSS 阅读器：需登录。订阅 RSS / Atom 源，站内聚合标题和摘要，支持站内阅读全文（源未提供全文时跳原文）；打开文章自动记为已读，可收藏、改回未读和全部标记已读，列表按全部 / 未读 / 收藏切换并游标分页；每日北京时间 06:00 自动定时同步                                                                                                                            |
-| `/images`      | AI 生图：需登录。接入 OpenRouter（Muse Image 2、Grok Imagine Image 2.0）、火山方舟 Seedream 5.5 与阿里百炼（千问图像 3.0 Pro、万相 2.7），根据模型和参考图动态显示比例、分辨率、输出格式、背景和水印等参数，可附参考图做图生图；生成结果在右侧大图查看，历史任务在 `/images/history` 以瀑布流浏览；结果存入 R2 并按账号保留历史 |
+| `/images`      | AI 生图：需登录。接入 APIMart（Muse Image 2.0 Ext）、OpenRouter（Muse Image 2、Grok Imagine Image 2.0）、火山方舟 Seedream 5.5 与阿里百炼（千问图像 3.0 Pro、万相 2.7），根据模型和参考图动态显示比例、分辨率、输出格式、背景和水印等参数，可附参考图做图生图；生成结果在右侧大图查看，历史任务在 `/images/history` 以瀑布流浏览；结果存入 R2 并按账号保留历史 |
 | `/video`       | 影视导航：公开的静态资源目录                                                                                                                                                                                                                                                                                                                                   |
 | `/mcp`         | 个人导航、项目管理、小说和 AI 生图的 MCP 工具，Bearer Token 鉴权                                                                                                                                                                                                                                                                                               |
 | `/covers/$key` | 上传封面图片的读取出口（R2）                                                                                                                                                                                                                                                                                                                                   |
@@ -122,6 +122,7 @@ MCP 客户端配置（例如 Claude Code / Cursor）：
 
 ## AI 生图（可选）
 
+- **[APIMart Muse Image 2.0 Ext](https://docs.apimart.ai/cn/api-reference/images/muse-image-ext/generation)**：在设置页单独配置 APIMart API Key（仅数据库）。MCP 模型 ID 为 `muse-image-2-ext`，支持文生图和最多 10 张参考图（`@Image1` 等），每次 1 张 WebP。支持 1K / 2K 和自定义尺寸，宽高比 1:4–4:1，至少 262144 像素，宽高分别向上对齐到 16 的倍数后最多 4608000 像素。异步任务超时不代表取消，请先核对任务状态再重新生成。
 - **OpenRouter Grok Imagine Image 2.0**：MCP 模型 ID 为 `x-ai/grok-imagine-image-2.0`，与 Muse 共用数据库中的 OpenRouter Key。支持自动及 15 种固定比例、1K/2K、画质 `quality`（auto/low/medium），最多 5 张参考图；输出格式由模型决定。
 - **OpenRouter Muse Image 2**：MCP 模型 ID 为 `meta/muse-image-2`，支持文生图、最多 10 张参考图、25 种固定比例及自动比例、512 至 4K 共 8 档分辨率和 PNG/JPG/WebP；不支持背景和水印设置。API Key 仅从数据库读取。
 - **火山方舟 Seedream 5.5**：支持分辨率 / 输出格式 / 背景等完整选项。
@@ -130,7 +131,7 @@ MCP 客户端配置（例如 Claude Code / Cursor）：
 
 网页「高级参数」和 MCP 的 `generate_image` 共用模型限制：
 
-- `count` 默认为 1。Muse / Grok 最多 10 张，千问 6 张，万相 4 张；万相开启 `group` 后最多 12 张关联图片，实际张数由模型决定。Seedream 仅支持单张。MCP 内联第一张，多图同时返回全部已保存结果的路径。
+- `count` 默认为 1。OpenRouter Muse / Grok 最多 10 张，千问 6 张，万相 4 张；万相开启 `group` 后最多 12 张关联图片，实际张数由模型决定。Seedream 仅支持单张。MCP 内联第一张，多图同时返回全部已保存结果的路径。
 - 千问和万相支持随机种子 `seed`（0–2147483647），千问另支持负面提示词 `negativePrompt` 和智能改写 `promptExtend`（默认开启）。
 - Seedream、千问、万相可同时指定 `width`、`height` 覆盖比例和分辨率。按像素总面积与长宽比校验，万相 Pro 在编辑或组图时上限为 2048² 像素。
 - 浏览器只记住常用偏好。应用 D1 迁移后，新图片按账号保存提示词和生成参数，可从历史任务复用；不保存参考图，需要重新添加。旧记录仅能恢复已有字段。
