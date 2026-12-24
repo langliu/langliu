@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import {
+  imageModels,
+  normalizeImageOptions,
+  validateImageOptions,
+} from '../src/features/image/model'
 import { generateWithOpenRouter } from '../src/features/image/openrouter.server'
 
 const input = {
@@ -14,17 +19,17 @@ const input = {
   watermark: false,
 } as const
 
-test('Muse Image 2 uses the Images API for generation and reference edits', async (t) => {
+void test('Muse Image 2 uses the Images API for generation and reference edits', async (t) => {
   const requests: unknown[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, 'https://openrouter.ai/api/v1/images')
     assert.equal(init.method, 'POST')
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-key')
-    requests.push(JSON.parse(String(init.body)))
+    assert.ok(typeof init.body === 'string')
+    requests.push(JSON.parse(init.body))
     return Response.json({ data: [{ b64_json: 'iVBORw==' }] })
   })
-  const { bytes } = await generateWithOpenRouter(input)
-  assert.deepEqual([...bytes], [137, 80, 78, 71])
+  assert.deepEqual(await generateWithOpenRouter(input), [{ b64_json: 'iVBORw==' }])
   const url = 'https://example.org/ref.png'
   await generateWithOpenRouter({
     ...input,
@@ -50,7 +55,54 @@ test('Muse Image 2 uses the Images API for generation and reference edits', asyn
   ])
 })
 
-test('Muse Image 2 reports missing credentials and provider errors', async (t) => {
+void test('OpenRouter batch requests signed URLs and supports base64 fallback', async (t) => {
+  const data = [{ url: 'https://example.org/out.png' }, { b64_json: 'iVBORw==' }]
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.ok(typeof init.body === 'string')
+    const body = JSON.parse(init.body)
+    assert.equal(body.n, 2)
+    assert.equal(body.response_format, 'url')
+    return Response.json({ data })
+  })
+  assert.deepEqual(await generateWithOpenRouter({ ...input, count: 2 }), data)
+  assert.throws(() => validateImageOptions({ ...input, count: 11 }, 0), /10/)
+  assert.throws(() => validateImageOptions({ ...input, group: true }, 0), /组图/)
+  assert.throws(() => validateImageOptions({ ...input, width: 1024, height: 1024 }, 0), /自定义/)
+})
+
+void test('Grok uses its own quality, pricing and reference limits without output_format', async (t) => {
+  const model = 'x-ai/grok-imagine-image-2.0'
+  const options = normalizeImageOptions(
+    model,
+    { quality: 'medium', aspectRatio: '5:2', size: '1K' },
+    1,
+  )
+  validateImageOptions(options, 5)
+  assert.throws(() => validateImageOptions(options, 6), /5 张/)
+  assert.throws(() => validateImageOptions({ ...options, size: '4K' }, 0), /2K/)
+  assert.throws(() => validateImageOptions({ ...input, quality: 'low' }, 0), /画质/)
+  const price = imageModels[model].estimatePrice
+  assert.equal(price?.(options, 1), '$0.07')
+  assert.equal(price?.({ ...options, count: 3 }, 1), '$0.19')
+  assert.equal(price?.({ ...options, size: '2K', quality: 'auto' }, 0), '$0.06–$0.08')
+  const url = 'https://example.org/ref.png'
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.ok(typeof init.body === 'string')
+    assert.deepEqual(JSON.parse(init.body), {
+      model,
+      prompt: input.prompt,
+      resolution: '1K',
+      quality: 'medium',
+      aspect_ratio: '5:2',
+      response_format: 'b64_json',
+      input_references: [{ type: 'image_url', image_url: { url } }],
+    })
+    return Response.json({ data: [{ b64_json: 'iVBORw==' }] })
+  })
+  await generateWithOpenRouter({ ...input, ...options, images: [url] })
+})
+
+void test('Muse Image 2 reports missing credentials and provider errors', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ error: { message: 'Insufficient credits' } }, { status: 402 }),
   )

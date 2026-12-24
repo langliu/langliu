@@ -1,4 +1,4 @@
-import { imageDimensions, seedreamModel, type GenerateOptions } from './model'
+import { seedreamDimensions, seedreamModel, type GenerateOptions } from './model'
 
 type ArkImageResponse = { data: { url?: string; size?: string }[] }
 
@@ -27,7 +27,9 @@ export async function generateWithSeedream(
     body: JSON.stringify({
       model: seedreamModel,
       prompt: input.prompt,
-      size: imageDimensions[input.aspectRatio][input.size],
+      size: input.width
+        ? `${input.width}x${input.height}`
+        : seedreamDimensions(input.aspectRatio, input.size),
       output_format: input.outputFormat,
       background: input.background,
       watermark: input.watermark,
@@ -35,10 +37,7 @@ export async function generateWithSeedream(
     }),
   })
   if (!response.ok) throw new Error(await arkErrorMessage(response))
-  const [first] = ((await response.json()) as ArkImageResponse).data ?? []
-  if (!first?.url) throw new Error('生图服务没有返回图片。')
-  // 结果 URL 只有 24 小时有效，立即取回交给调用方落盘
-  const image = await fetch(first.url)
-  if (!image.ok) throw new Error('下载生成结果失败。')
-  return { bytes: new Uint8Array(await image.arrayBuffer()), resolution: first.size }
+  const { data } = (await response.json()) as ArkImageResponse
+  if (!data?.length) throw new Error('生图服务没有返回图片。')
+  return data.map(({ url, size }) => ({ url, resolution: size }))
 }

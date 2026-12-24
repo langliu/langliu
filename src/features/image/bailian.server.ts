@@ -1,4 +1,4 @@
-import { bailianImageSize, type ImageRatio, type ImageSize } from './model'
+import { bailianImageSize, imageModels, type GenerateOptions } from './model'
 
 type BailianImageResponse = {
   output?: { choices?: { message?: { content?: { image?: string }[] } }[] }
@@ -17,16 +17,7 @@ async function bailianErrorMessage(response: Response) {
 
 /** 调用阿里百炼 Token Plan 生图接口（千问图像 / 万相），apiKey 由调用方解析。 */
 export async function generateWithBailian(
-  input: {
-    model: string
-    aspectRatio: ImageRatio
-    size: ImageSize
-    watermark: boolean
-  } & {
-    prompt: string
-    images?: string[]
-    apiKey: string
-  },
+  input: GenerateOptions & { prompt: string; images?: string[]; apiKey: string },
 ) {
   if (!input.apiKey) throw new Error('未配置阿里百炼 API Key，请到设置页填写。')
   // 编辑类模型的参考图排在文本前
@@ -43,11 +34,21 @@ export async function generateWithBailian(
       body: JSON.stringify({
         model: input.model,
         input: { messages: [{ role: 'user', content }] },
-        // 比例选「自动判断」时不传 size，由模型按提示词推荐分辨率
         parameters: {
-          ...(input.aspectRatio === 'auto'
-            ? {}
-            : { size: bailianImageSize(input.aspectRatio, input.size) }),
+          // 万相组图省略 n 会默认生成最多 12 张。
+          n: input.count ?? 1,
+          enable_sequential: input.group || undefined,
+          negative_prompt: input.negativePrompt,
+          seed: input.seed,
+          prompt_extend: input.promptExtend,
+          // 千问仅接受像素尺寸，万相在自动比例下可直接传分辨率档位。
+          size: input.width
+            ? `${input.width}*${input.height}`
+            : input.aspectRatio !== 'auto'
+              ? bailianImageSize(input.aspectRatio, input.size)
+              : imageModels[input.model].autoSizeWithRatio
+                ? undefined
+                : input.size,
           watermark: input.watermark,
         },
       }),
@@ -55,12 +56,14 @@ export async function generateWithBailian(
   )
   if (!response.ok) throw new Error(await bailianErrorMessage(response))
   const payload = (await response.json()) as BailianImageResponse
-  const url = payload.output?.choices?.[0]?.message?.content?.find((item) => item.image)?.image
-  if (!url) throw new Error('生图服务没有返回图片。')
-  // 结果 URL 只有 24 小时有效，立即取回交给调用方落盘
-  const image = await fetch(url)
-  if (!image.ok) throw new Error('下载生成结果失败。')
   const { width, height } = payload.usage ?? {}
   const resolution = width && height ? `${width}x${height}` : ''
-  return { bytes: new Uint8Array(await image.arrayBuffer()), resolution }
+  const images = payload.output?.choices?.flatMap(
+    (choice) =>
+      choice.message?.content?.flatMap(({ image }) =>
+        image ? [{ url: image, resolution }] : [],
+      ) ?? [],
+  )
+  if (!images?.length) throw new Error('生图服务没有返回图片。')
+  return images
 }

@@ -44,7 +44,8 @@ export const generateImage = createServerFn({ method: 'POST' })
   })
   .handler(async ({ context: { db, ownerId }, data }) => {
     const { createImage } = await import('./store.server')
-    return (await createImage(db, ownerId, data)).record
+    const { records, warning } = await createImage(db, ownerId, data)
+    return { records, warning }
   })
 
 export const deleteImage = createServerFn({ method: 'POST' })

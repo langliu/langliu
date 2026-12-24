@@ -169,7 +169,7 @@ export function getAppMenu(
     }
     case 'image':
       return {
-        subtitle: 'Seedream 5.5 · Muse Image 2 · 百炼',
+        subtitle: 'Seedream · Muse · Grok · 百炼',
         all: { label: '生成结果', icon: Sparkles },
         groupLabel: '图库',
         items: [{ id: 'history', label: '历史任务', count: imageCount, icon: History }],

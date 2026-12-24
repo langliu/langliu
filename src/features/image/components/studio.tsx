@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { useRouter } from '@tanstack/react-router'
+import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import {
   ChevronDown,
@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { type ChangeEvent, type FormEvent, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '~/components/confirm-dialog'
 import { PageHeader } from '~/components/page-header'
@@ -21,6 +21,7 @@ import { Label } from '~/components/ui/label'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -35,40 +36,67 @@ import { cn } from '~/lib/utils'
 import { deleteImage, generateImage, type GeneratedImage } from '../functions'
 import {
   bailianImageSize,
-  imageBackgrounds,
+  getImageSizes,
   imageDimensions,
-  imageFormats,
   imageModelIds,
   imageModelLabel,
   imageModels,
-  imageRatios,
-  imageUrl,
   imageSizes,
   imageThumbnailUrl,
+  imageUrl,
+  normalizeImageOptions,
   referenceImageAccept,
-  referenceImageLimit,
   referenceImageMaxBytes,
+  seedreamDimensions,
+  seedreamRatios,
+  seedreamModel,
+  validateImageOptions,
+  type GenerateOptions,
   type ImageBackground,
   type ImageFormat,
   type ImageModelId,
-  type ImageRatio,
+  type ImageQuality,
   type ImageSize,
 } from '../model'
+import { AdvancedOptions, advancedOptions, type AdvancedDraft } from './advanced-options'
 
 type ReferenceImage = { name: string; dataUrl: string }
 
+type StudioPreferences = {
+  model?: ImageModelId
+  options: Partial<Record<ImageModelId, GenerateOptions>>
+}
+
+const preferencesKey = 'image-studio'
+const visibleRatioCount = 9
 const referenceMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const sizeItems = Object.fromEntries(imageSizes.map((size) => [size, size]))
 const modelItems = Object.fromEntries(imageModelIds.map((id) => [id, imageModels[id].label]))
-const formatItems: Record<ImageFormat, string> = { png: 'PNG', jpeg: 'JPG' }
+const qualityItems: Record<ImageQuality, string> = { auto: '自动', low: '低', medium: '中' }
+const formatItems: Record<ImageFormat, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WebP' }
 const backgroundItems: Record<ImageBackground, string> = {
   auto: '自动判断',
   transparent: '透明背景',
   opaque: '不透明',
 }
+
+function readPreferences(): StudioPreferences {
+  const options: StudioPreferences['options'] = {}
+  if (typeof window === 'undefined') return { options }
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? 'null')
+    for (const id of imageModelIds) {
+      if (saved?.options?.[id]) options[id] = normalizeImageOptions(id, saved.options[id], 0)
+    }
+    return { model: imageModelIds.find((id) => id === saved?.model), options }
+  } catch {
+    return { options }
+  }
+}
+
 /** "1776x2368" → "3:4"，没有记录时返回空 */
 function aspectRatio(resolution: string) {
-  const preset = imageRatios.find(
+  const preset = seedreamRatios.find(
     (ratio) => ratio !== 'auto' && Object.values(imageDimensions[ratio]).includes(resolution),
   )
   if (preset) return preset
@@ -107,70 +135,177 @@ function readDataUrl(file: File) {
   })
 }
 
+function restoreOptions(image: GeneratedImage) {
+  const id =
+    image.model === seedreamModel ? 'seedream-5-5' : imageModelIds.find((id) => id === image.model)
+  if (!id) return
+  const restored = normalizeImageOptions(
+    id,
+    image.options ?? {
+      size: imageSizes.find((size) => size === image.size),
+      aspectRatio: imageModels[id].ratios.find((ratio) => ratio === aspectRatio(image.resolution)),
+    },
+    0,
+  )
+  const { seed, width, height, negativePrompt, promptExtend, count, group, ...basic } = restored
+  const draft = {
+    seed: seed?.toString(),
+    width: width?.toString(),
+    height: height?.toString(),
+    negativePrompt,
+    promptExtend,
+    count,
+    group,
+  }
+  return { id, basic, draft, prompt: image.prompt }
+}
+
 export function ImageStudio({
   images,
   providers,
+  reuseId,
 }: {
+  reuseId?: string
   images: GeneratedImage[]
   providers: Record<(typeof imageModels)[ImageModelId]['provider'], boolean>
 }) {
   const generate = useServerFn(generateImage)
   const remove = useServerFn(deleteImage)
   const router = useRouter()
-  const [prompt, setPrompt] = useState('')
-  const [model, setModel] = useState<ImageModelId>(
-    () => imageModelIds.find((id) => providers[imageModels[id].provider]) ?? 'seedream-5-5',
-  )
-  const [ratio, setRatio] = useState<ImageRatio>('auto')
-  const [size, setSize] = useState<ImageSize>('2K')
-  const [outputFormat, setOutputFormat] = useState<ImageFormat>('png')
-  const [background, setBackground] = useState<ImageBackground>('auto')
-  const [watermark, setWatermark] = useState(false)
+  const [initial] = useState(() => {
+    const image = images.find((item) => item.id === reuseId)
+    const restored = image && restoreOptions(image)
+    return restored && providers[imageModels[restored.id].provider] ? restored : undefined
+  })
+  const [prompt, setPrompt] = useState(initial?.prompt ?? '')
+  const [saved, setPreferences] = useState(() => {
+    const saved = readPreferences()
+    if (initial) {
+      saved.model = initial.id
+      saved.options[initial.id] = initial.basic
+    }
+    return saved
+  })
+  const preferences: StudioPreferences = useHydrated() ? saved : { options: {} }
+  const [showAllRatios, setShowAllRatios] = useState(false)
+  const [reading, setReading] = useState(false)
   const [references, setReferences] = useState<ReferenceImage[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Partial<Record<ImageModelId, AdvancedDraft>>>(
+    initial ? { [initial.id]: initial.draft } : {},
+  )
+  const [results, setResults] = useState<GeneratedImage[]>([])
+  const [selected, setSelected] = useState<string>()
   const [deleting, setDeleting] = useState<GeneratedImage | null>(null)
   const [deletePending, setDeletePending] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const current = images.find((image) => image.id === selectedId)
+  const current = results.find((image) => image.id === selected) ?? results[0]
+
+  const model =
+    preferences.model && providers[imageModels[preferences.model].provider]
+      ? preferences.model
+      : (imageModelIds.find((id) => providers[imageModels[id].provider]) ?? 'seedream-5-5')
+  const config = imageModels[model]
+  const { provider, label, ratios, sizes, formats, backgrounds, maxReferences } = config
+  const draft = drafts[model] ?? {}
+  const custom = draft.width !== undefined
+  const options = normalizeImageOptions(
+    model,
+    { ...preferences.options[model], ...advancedOptions(draft) },
+    references.length,
+  )
+  const { aspectRatio: ratio, size, outputFormat, background, watermark } = options
+  const allowedSizes = getImageSizes(model, references.length, options.group)
+  const autoSize = config.autoSizeWithRatio && ratio === 'auto'
+  const showFormat = formats.length > 1
+  const showBackground = backgrounds.length > 0
+  const visibleRatios = ratios.filter(
+    (item, index) => showAllRatios || index < visibleRatioCount || item === ratio,
+  )
+  let resolution
+  if (ratio !== 'auto') {
+    if (provider === 'ark') resolution = seedreamDimensions(ratio, size)
+    if (provider === 'bailian') resolution = bailianImageSize(ratio, size)
+  }
+  const providerConfigured = providers[provider]
+  const canAddReferences = !pending && !reading && references.length < maxReferences
+  const overLimit = references.length > maxReferences
+  let invalid
+  try {
+    if (!overLimit) validateImageOptions(options, references.length)
+  } catch (caught) {
+    invalid = caught instanceof Error ? caught.message : '生成参数无效'
+  }
+  const canGenerate =
+    !invalid && providerConfigured && !pending && !reading && !overLimit && prompt.trim().length > 0
+  const cost = !custom && model === 'seedream-5-5' ? estimateCost(size, references.length) : null
+  const estimatedPrice = cost?.total ?? config.estimatePrice?.(options, references.length)
+  const action = options.group
+    ? `生成组图 · 最多 ${options.count ?? 1} 张`
+    : (options.count ?? 1) > 1
+      ? `生成 ${options.count} 张`
+      : '生成图片'
+
+  function updateOptions(changes: Partial<GenerateOptions>) {
+    const id = changes.model ?? model
+    // 参考图只临时限制可用档位，不覆盖文生图时选择的 4K。
+    const preferred = normalizeImageOptions(id, { ...preferences.options[id], ...changes }, 0)
+    const next = { model: id, options: { ...preferences.options, [id]: preferred } }
+    setPreferences(next)
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify(next))
+    } catch {
+      // 存储受限时仍保留本次会话的偏好。
+    }
+  }
 
   async function onFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    const added: ReferenceImage[] = []
-    for (const file of files) {
-      if (!referenceMimeTypes.has(file.type) || file.size > referenceImageMaxBytes) {
-        setError(
-          `${file.name} 不是可用的参考图（PNG/JPG/WebP/GIF，单张不超过 ${referenceImageMaxBytes / 1024 / 1024} MB）`,
-        )
-        continue
-      }
-      added.push({ name: file.name, dataUrl: await readDataUrl(file) })
+    if (files.length + references.length > maxReferences) {
+      toast.add({ title: `${label} 最多支持 ${maxReferences} 张参考图`, type: 'error' })
+      return
     }
-    setReferences((current) => [...current, ...added].slice(0, referenceImageLimit))
+    setError(null)
+    setReading(true)
+    try {
+      const added: ReferenceImage[] = []
+      for (const file of files) {
+        if (!referenceMimeTypes.has(file.type) || file.size > referenceImageMaxBytes) {
+          setError(
+            `${file.name} 不是可用的参考图（PNG/JPG/WebP/GIF，单张不超过 ${referenceImageMaxBytes / 1024 / 1024} MB）`,
+          )
+          continue
+        }
+        added.push({ name: file.name, dataUrl: await readDataUrl(file) })
+      }
+      setReferences((current) => [...current, ...added])
+    } catch {
+      setError('读取图片失败')
+    } finally {
+      setReading(false)
+    }
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!canGenerate) return
     setPending(true)
     setError(null)
     try {
-      const record = await generate({
+      const { records, warning } = await generate({
         data: {
+          ...options,
           prompt,
-          model,
-          aspectRatio: ratio,
-          size,
-          outputFormat,
-          background,
-          watermark,
           images: references.map((item) => item.dataUrl),
         },
       })
       setPrompt('')
       setReferences([])
-      setSelectedId(record.id)
+      setResults(records)
+      setSelected(undefined)
+      if (warning) toast.add({ type: 'info', title: warning })
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '生成失败')
@@ -184,7 +319,7 @@ export function ImageStudio({
     setDeletePending(true)
     try {
       await remove({ data: { id: deleting.id } })
-      if (selectedId === deleting.id) setSelectedId(null)
+      setResults((items) => items.filter((item) => item.id !== deleting.id))
       setDeleting(null)
       await router.invalidate()
     } catch (caught) {
@@ -199,20 +334,27 @@ export function ImageStudio({
   }
 
   function reuse(image: GeneratedImage) {
+    const restored = restoreOptions(image)
+    if (!restored) return
+    updateOptions(restored.basic)
+    setDrafts((prev) => ({ ...prev, [restored.id]: restored.draft }))
     setPrompt(image.prompt)
-    if (imageModelIds.includes(image.model as ImageModelId)) setModel(image.model as ImageModelId)
-    const previousRatio = aspectRatio(image.resolution)
-    setRatio(imageRatios.find((item) => item === previousRatio) ?? 'auto')
-    setSize(imageSizes.find((item) => item === image.size) ?? '2K')
+    setError(null)
   }
 
-  // 百炼模型固定输出 PNG，分辨率按比例换算，不提供格式/背景选项
-  const { provider, label } = imageModels[model]
-  const isArk = provider === 'ark'
-  const isOpenRouter = provider === 'openrouter'
-  const providerConfigured = providers[provider]
-  const canGenerate = providerConfigured && !pending && prompt.trim().length > 0
-  const cost = estimateCost(size, references.length)
+  useEffect(() => {
+    if (!reuseId) return
+    const image = images.find((item) => item.id === reuseId)
+    if (!initial) toast.add({ type: 'error', title: '历史记录不存在或模型不可用' })
+    else
+      toast.add({
+        type: 'info',
+        title: image?.options
+          ? '已复用参数，参考图需重新添加'
+          : '旧记录仅恢复提示词和可识别的基础参数',
+      })
+    void router.navigate({ to: '/images', search: {}, replace: true })
+  }, [reuseId, initial, images, router])
 
   return (
     <div className='flex min-h-full flex-col'>
@@ -233,174 +375,222 @@ export function ImageStudio({
                 />
               </div>
               <div className='space-y-2'>
-                <Label>模型</Label>
+                <Label htmlFor='image-model'>模型</Label>
                 <Select<ImageModelId>
                   value={model}
-                  onValueChange={(value) => value && setModel(value)}
+                  onValueChange={(value) => value && updateOptions({ model: value })}
                   items={modelItems}
                 >
-                  <SelectTrigger className='w-full'>
+                  <SelectTrigger id='image-model' className='w-full'>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {imageModelIds.map((id) => (
-                      <SelectItem
-                        key={id}
-                        value={id}
-                        disabled={!providers[imageModels[id].provider]}
-                      >
-                        {imageModels[id].label}
-                        {providers[imageModels[id].provider] ? '' : '（未配置）'}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <fieldset className='space-y-2'>
-                <legend className='flex w-full items-center justify-between text-sm font-medium'>
-                  图片比例
-                  {!isOpenRouter && ratio !== 'auto' && (
-                    <span className='text-xs font-normal text-muted-foreground tabular-nums'>
-                      {(isArk
-                        ? imageDimensions[ratio][size]
-                        : (bailianImageSize(ratio, size) ?? '由模型判断')
-                      ).replace(/[*x]/, ' × ')}
-                    </span>
-                  )}
-                </legend>
-                <div className='grid grid-cols-3 gap-1.5'>
-                  {imageRatios.map((item) => {
-                    const [w, h] = item === 'auto' ? [1, 1] : item.split(':').map(Number)
-                    return (
-                      <Button
-                        key={item}
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        aria-pressed={ratio === item}
-                        className='gap-2 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:bg-primary/15'
-                        onClick={() => setRatio(item)}
-                      >
-                        <span className='grid size-4 place-items-center'>
-                          <span
-                            aria-hidden
-                            className={cn(
-                              'rounded-[2px] border border-current',
-                              item === 'auto' && 'border-dashed',
-                            )}
-                            style={{
-                              width: (16 * w) / Math.max(w, h),
-                              height: (16 * h) / Math.max(w, h),
-                            }}
-                          />
-                        </span>
-                        {item === 'auto' ? '自动' : item}
-                      </Button>
-                    )
-                  })}
-                </div>
-              </fieldset>
-              <div className='space-y-2'>
-                <Label>分辨率</Label>
-                <Select<ImageSize>
-                  value={size}
-                  onValueChange={(value) => value && setSize(value)}
-                  items={sizeItems}
-                >
-                  <SelectTrigger className='w-full'>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {imageSizes.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {item}
-                        {item === '2K' ? '（推荐）' : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className='grid grid-cols-2 gap-3'>
-                <div className='space-y-2'>
-                  <Label>输出格式</Label>
-                  <Select<ImageFormat>
-                    value={outputFormat}
-                    onValueChange={(value) => {
-                      if (!value) return
-                      setOutputFormat(value)
-                      if (value === 'jpeg' && background === 'transparent') setBackground('auto')
-                    }}
-                    items={formatItems}
-                  >
-                    <SelectTrigger className='w-full' disabled={provider === 'bailian'}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {imageFormats.map((item) => (
+                    <SelectGroup>
+                      {imageModelIds.map((id) => (
                         <SelectItem
-                          key={item}
-                          value={item}
-                          disabled={isArk && item === 'jpeg' && background === 'transparent'}
+                          key={id}
+                          value={id}
+                          disabled={!providers[imageModels[id].provider]}
                         >
-                          {formatItems[item]}
+                          {imageModels[id].label}
+                          {providers[imageModels[id].provider] ? '' : '（未配置）'}
                         </SelectItem>
                       ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className='space-y-2'>
-                  <Label>背景</Label>
-                  <Select<ImageBackground>
-                    value={isArk ? background : 'auto'}
-                    onValueChange={(value) => {
-                      if (!value) return
-                      setBackground(value)
-                      // 方舟不允许 jpeg + 透明，直接切回 png
-                      if (value === 'transparent') setOutputFormat('png')
-                    }}
-                    items={backgroundItems}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              {!custom && (
+                <fieldset className='space-y-2'>
+                  <legend className='flex w-full items-center justify-between text-sm font-medium'>
+                    图片比例
+                    {(autoSize || resolution) && (
+                      <span className='text-xs font-normal text-muted-foreground tabular-nums'>
+                        {autoSize ? '分辨率由模型决定' : resolution?.replace(/[*x]/, ' × ')}
+                      </span>
+                    )}
+                    {ratios.length > visibleRatioCount && (
+                      <Button
+                        type='button'
+                        size='xs'
+                        variant='ghost'
+                        aria-expanded={showAllRatios}
+                        onClick={() => setShowAllRatios(!showAllRatios)}
+                      >
+                        {showAllRatios ? '收起' : '更多比例'}
+                        <ChevronDown
+                          data-icon='inline-end'
+                          className={cn(showAllRatios && 'rotate-180')}
+                        />
+                      </Button>
+                    )}
+                  </legend>
+                  <div className='grid grid-cols-3 gap-1.5'>
+                    {visibleRatios.map((item) => {
+                      const [w, h] = item === 'auto' ? [1, 1] : item.split(':').map(Number)
+                      return (
+                        <Button
+                          key={item}
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          aria-pressed={ratio === item}
+                          className='gap-2 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:bg-primary/15'
+                          onClick={() => updateOptions({ aspectRatio: item })}
+                        >
+                          <span className='grid size-4 place-items-center'>
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'rounded-[2px] border border-current',
+                                item === 'auto' && 'border-dashed',
+                              )}
+                              style={{
+                                width: (16 * w) / Math.max(w, h),
+                                height: (16 * h) / Math.max(w, h),
+                              }}
+                            />
+                          </span>
+                          {item === 'auto' ? '自动' : item}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              )}
+              {!custom && !autoSize && sizes.length > 1 && (
+                <div className='flex flex-col gap-2'>
+                  <Label htmlFor='image-size'>分辨率</Label>
+                  <Select<ImageSize>
+                    value={size}
+                    onValueChange={(value) => value && updateOptions({ size: value })}
+                    items={sizeItems}
                   >
-                    <SelectTrigger className='w-full' disabled={!isArk}>
+                    <SelectTrigger id='image-size' className='w-full'>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {imageBackgrounds.map((item) => (
-                        <SelectItem key={item} value={item}>
-                          {backgroundItems[item]}
-                        </SelectItem>
-                      ))}
+                      <SelectGroup>
+                        {sizes.map((item) => (
+                          <SelectItem
+                            key={item}
+                            value={item}
+                            disabled={!allowedSizes.includes(item)}
+                          >
+                            {item}
+                            {model === 'seedream-5-5' && item === '2K' ? '（推荐）' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  {sizes.includes('4K') && !allowedSizes.includes('4K') && (
+                    <p className='text-xs text-muted-foreground'>使用参考图或组图时不支持 4K。</p>
+                  )}
+                </div>
+              )}
+              {config.qualities && (
+                <div className='flex flex-col gap-2'>
+                  <Label htmlFor='image-quality'>画质</Label>
+                  <Select<ImageQuality>
+                    value={options.quality ?? 'auto'}
+                    onValueChange={(quality) => quality && updateOptions({ quality })}
+                    items={qualityItems}
+                  >
+                    <SelectTrigger id='image-quality' className='w-full'>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {config.qualities.map((item) => (
+                          <SelectItem key={item} value={item}>
+                            {qualityItems[item]}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-              {isArk && background === 'transparent' ? (
+              )}
+              {(showFormat || showBackground) && (
+                <div className={cn('grid gap-3', showFormat && showBackground && 'grid-cols-2')}>
+                  {showFormat && (
+                    <div className='flex flex-col gap-2'>
+                      <Label htmlFor='image-format'>输出格式</Label>
+                      <Select<ImageFormat>
+                        value={outputFormat}
+                        onValueChange={(value) => value && updateOptions({ outputFormat: value })}
+                        items={formatItems}
+                      >
+                        <SelectTrigger id='image-format' className='w-full'>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {formats.map((item) => (
+                              <SelectItem
+                                key={item}
+                                value={item}
+                                disabled={item !== 'png' && background === 'transparent'}
+                              >
+                                {formatItems[item]}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {showBackground && (
+                    <div className='flex flex-col gap-2'>
+                      <Label htmlFor='image-background'>背景</Label>
+                      <Select<ImageBackground>
+                        value={background}
+                        onValueChange={(value) => value && updateOptions({ background: value })}
+                        items={backgroundItems}
+                      >
+                        <SelectTrigger id='image-background' className='w-full'>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {backgrounds.map((item) => (
+                              <SelectItem key={item} value={item}>
+                                {backgroundItems[item]}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              )}
+              {background === 'transparent' ? (
                 <p className='text-xs text-muted-foreground'>
                   透明背景只支持 PNG，输出格式已自动切换。
                 </p>
               ) : null}
-              {provider === 'bailian' ? (
-                <p className='text-xs text-muted-foreground'>
-                  百炼模型固定输出 PNG；分辨率按比例换算（千问图像 3.0 Pro 支持 512²–2048²
-                  像素），格式与背景选项不可用。
-                </p>
-              ) : null}
-              <div className='flex items-center justify-between'>
-                <Label htmlFor='image-watermark'>水印</Label>
-                <Switch
-                  id='image-watermark'
-                  disabled={isOpenRouter}
-                  checked={!isOpenRouter && watermark}
-                  onCheckedChange={setWatermark}
-                />
-              </div>
+              {config.watermark && (
+                <div className='flex items-center justify-between'>
+                  <Label htmlFor='image-watermark'>水印</Label>
+                  <Switch
+                    id='image-watermark'
+                    checked={watermark}
+                    onCheckedChange={(value) => updateOptions({ watermark: value })}
+                  />
+                </div>
+              )}
               <div className='space-y-2'>
                 <div className='flex items-center justify-between gap-2'>
-                  <Label className='text-xs text-muted-foreground'>参考图（可选，图生图）</Label>
+                  <Label htmlFor='image-references' className='text-xs text-muted-foreground'>
+                    参考图（可选，{references.length}/{maxReferences}）
+                  </Label>
                   <Button
                     type='button'
                     size='xs'
                     variant='outline'
-                    disabled={pending || references.length >= referenceImageLimit}
+                    disabled={!canAddReferences}
                     onClick={() => fileInput.current?.click()}
                   >
                     添加图片
@@ -408,17 +598,25 @@ export function ImageStudio({
                 </div>
                 <input
                   ref={fileInput}
+                  id='image-references'
                   type='file'
+                  disabled={!canAddReferences}
                   accept={referenceImageAccept}
                   multiple
                   className='hidden'
                   onChange={onFiles}
                 />
+                {overLimit && (
+                  <p role='alert' className='text-sm text-destructive'>
+                    {label} 最多支持 {maxReferences} 张参考图，请移除{' '}
+                    {references.length - maxReferences} 张或切换模型。
+                  </p>
+                )}
                 {references.length ? (
                   <ul className='flex gap-2 overflow-x-auto p-1'>
                     {references.map((item, index) => (
                       <li
-                        key={item.dataUrl}
+                        key={`${item.name}-${index}`}
                         className='relative size-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-foreground/10'
                       >
                         <img
@@ -441,6 +639,20 @@ export function ImageStudio({
                   </ul>
                 ) : null}
               </div>
+              <AdvancedOptions
+                options={options}
+                draft={draft}
+                referenceCount={references.length}
+                onChange={(changes) => {
+                  setError(null)
+                  setDrafts((prev) => ({ ...prev, [model]: { ...prev[model], ...changes } }))
+                }}
+              />
+              {invalid && (
+                <p role='alert' className='text-sm text-destructive'>
+                  {invalid}
+                </p>
+              )}
               {!providerConfigured ? (
                 <p className='text-sm text-muted-foreground'>
                   请先在设置页配置生图服务的 API Key，再选择已配置的模型。
@@ -462,7 +674,7 @@ export function ImageStudio({
                 </div>
               ) : null}
               <Tooltip>
-                <TooltipTrigger render={<span />} className='block' disabled={pending}>
+                <TooltipTrigger render={<span />} className='block' disabled={pending || !cost}>
                   <Button
                     type='submit'
                     disabled={!canGenerate}
@@ -471,12 +683,12 @@ export function ImageStudio({
                     {pending ? <Loader2 className='animate-spin' /> : null}
                     {pending
                       ? '生成中，通常需要十几秒…'
-                      : isArk
-                        ? `生成图片 · 约 ${cost.total}`
-                        : '生成图片'}
+                      : estimatedPrice
+                        ? `${action} · 约 ${estimatedPrice}`
+                        : action}
                   </Button>
                 </TooltipTrigger>
-                {isArk ? (
+                {cost ? (
                   <TooltipContent className='flex-col items-stretch p-3 tabular-nums'>
                     <span className='flex justify-between gap-6'>
                       生成费用（{size}）<span>{cost.output}</span>
@@ -502,7 +714,25 @@ export function ImageStudio({
               <p className='text-center text-sm text-muted-foreground'>正在生成，通常需要十几秒…</p>
             </div>
           ) : current ? (
-            <ResultView image={current} onReuse={reuse} onDelete={setDeleting} />
+            <div className='space-y-3'>
+              <ResultView key={current.id} image={current} onReuse={reuse} onDelete={setDeleting} />
+              {results.length > 1 && (
+                <div className='flex flex-wrap gap-2'>
+                  {results.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type='button'
+                      onClick={() => setSelected(item.id)}
+                      aria-label={`查看第 ${index + 1} 张`}
+                      aria-pressed={current.id === item.id}
+                      className='size-16 overflow-hidden rounded-lg aria-pressed:ring-2 aria-pressed:ring-primary'
+                    >
+                      <ThumbnailImage image={item} className='size-full object-cover' />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             <EmptyState text='生成结果会显示在这里，描述一个画面开始生成。' />
           )}
@@ -523,6 +753,7 @@ export function ImageStudio({
 }
 
 export function ImageHistory({ images }: { images: GeneratedImage[] }) {
+  const router = useRouter()
   const [preview, setPreview] = useState<GeneratedImage | null>(null)
   async function copyPrompt(image: GeneratedImage) {
     try {
@@ -631,6 +862,16 @@ export function ImageHistory({ images }: { images: GeneratedImage[] }) {
                   </dl>
                   <Button
                     className='h-10 w-full bg-neutral-100 text-neutral-950 hover:bg-white'
+                    onClick={() =>
+                      router.navigate({ to: '/images', search: { reuse: preview.id } })
+                    }
+                  >
+                    <CopyPlus />
+                    复用参数
+                  </Button>
+                  <Button
+                    variant='ghost'
+                    className='mt-2 w-full'
                     onClick={() => copyPrompt(preview)}
                   >
                     <Copy />

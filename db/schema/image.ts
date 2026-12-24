@@ -1,5 +1,6 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
+import type { GenerateOptions } from '../../src/features/image/model'
 import { user } from './auth'
 
 export const generatedImage = sqliteTable(
@@ -11,7 +12,9 @@ export const generatedImage = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     prompt: text('prompt').notNull(),
-    /** 请求的分辨率档位（1K / 1.5K / 2K） */
+    options: text('options', { mode: 'json' }).$type<GenerateOptions>(),
+    batchId: text('batch_id'),
+    /** 请求档位或自定义尺寸 */
     size: text('size').notNull(),
     /** 模型实际返回的 宽x高 */
     resolution: text('resolution').notNull().default(''),
