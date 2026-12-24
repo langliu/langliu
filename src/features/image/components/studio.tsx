@@ -8,8 +8,13 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  Maximize,
+  Minimize,
+  Sparkles,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 
@@ -27,7 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select'
-import { Skeleton } from '~/components/ui/skeleton'
 import { Switch } from '~/components/ui/switch'
 import { Textarea } from '~/components/ui/textarea'
 import { toast } from '~/components/ui/toast'
@@ -342,15 +346,6 @@ export function ImageStudio({
     } finally {
       setDeletePending(false)
     }
-  }
-
-  function reuse(image: GeneratedImage) {
-    const restored = restoreOptions(image)
-    if (!restored) return
-    updateOptions(restored.basic)
-    setDrafts((prev) => ({ ...prev, [restored.id]: restored.draft }))
-    setPrompt(image.prompt)
-    setError(null)
   }
 
   useEffect(() => {
@@ -725,15 +720,12 @@ export function ImageStudio({
 
         <div className='min-w-0'>
           {pending ? (
-            <div className='space-y-2'>
-              <Skeleton className='aspect-[4/3] w-full rounded-xl' />
-              <p className='text-center text-sm text-muted-foreground'>{progress}</p>
-            </div>
+            <GenerationStage progress={progress} />
           ) : current ? (
             <div className='space-y-3'>
-              <ResultView key={current.id} image={current} onReuse={reuse} onDelete={setDeleting} />
+              <ResultView key={current.id} image={current} onDelete={setDeleting} />
               {results.length > 1 && (
-                <div className='flex flex-wrap gap-2'>
+                <div className='flex flex-wrap justify-center gap-2'>
                   {results.map((item, index) => (
                     <button
                       key={item.id}
@@ -750,7 +742,7 @@ export function ImageStudio({
               )}
             </div>
           ) : (
-            <EmptyState text='生成结果会显示在这里，描述一个画面开始生成。' />
+            <GenerationStage />
           )}
         </div>
       </div>
@@ -941,12 +933,6 @@ function ImageLinks({ image }: { image: GeneratedImage }) {
   )
 }
 
-type ImageActionsProps = {
-  image: GeneratedImage
-  onReuse: (image: GeneratedImage) => void
-  onDelete: (image: GeneratedImage) => void
-}
-
 /**
  * 网格里只加载缩略图；缩略图拿不到（如未配置 Images 绑定）时改用原图。
  * SSR 下图片的 error 事件可能早于水合触发，所以挂载后还要检查一次是否已经加载失败。
@@ -994,41 +980,205 @@ function FullImage({
   )
 }
 
-function ResultView({ image, onReuse, onDelete }: ImageActionsProps) {
+const stageClass =
+  'relative flex h-[55dvh] min-h-72 items-center justify-center overflow-hidden rounded-2xl border bg-muted/30 lg:h-[calc(100dvh-7rem)]'
+
+function GenerationStage({ progress }: { progress?: string }) {
   return (
-    <Card className='overflow-hidden'>
-      <div className='flex items-center justify-center bg-muted/40 p-3 sm:p-4'>
-        <FullImage
-          image={image}
-          alt={image.prompt}
-          className='max-h-[calc(100dvh-19rem)] w-auto max-w-full rounded-md object-contain'
+    <output className={stageClass}>
+      {progress && (
+        <div
+          aria-hidden='true'
+          className='absolute size-72 rounded-full bg-conic from-brand/30 via-sky-400/10 to-violet-400/40 blur-3xl motion-safe:animate-[spin_6s_linear_infinite]'
         />
+      )}
+      <div className='relative flex flex-col items-center gap-5 px-4 text-center text-sm text-muted-foreground'>
+        <div className='relative grid size-16 place-items-center rounded-full bg-brand/10 text-brand'>
+          {progress && (
+            <span
+              aria-hidden='true'
+              className='absolute inset-0 rounded-full border-2 border-brand/15 border-t-brand motion-safe:animate-spin'
+            />
+          )}
+          <Sparkles className={cn('size-6', progress && 'motion-safe:animate-pulse')} />
+        </div>
+        {progress ?? '描述想要的画面，生成结果将在这里展示'}
       </div>
-      <CardContent>
-        <ImageActions image={image} onReuse={onReuse} onDelete={onDelete} />
-      </CardContent>
-    </Card>
+    </output>
   )
 }
 
-function ImageActions({ image, onReuse, onDelete }: ImageActionsProps) {
+type ResultProps = {
+  image: GeneratedImage
+  onDelete: (image: GeneratedImage) => void
+}
+
+function ResultView({ image, onDelete }: ResultProps) {
+  const actionClass =
+    'absolute top-4 grid size-9 place-items-center rounded-full bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70 pointer-fine:opacity-0 group-hover/result:opacity-100 group-focus-within/result:opacity-100'
   return (
-    <div className='flex flex-wrap items-center gap-1'>
-      <Button size='sm' variant='ghost' onClick={() => onReuse(image)}>
-        <CopyPlus />
-        复用参数
-      </Button>
-      <ImageLinks image={image} />
-      <Button
-        size='icon-sm'
-        variant='ghost'
-        title='删除'
-        aria-label='删除'
-        onClick={() => onDelete(image)}
+    <Dialog.Root>
+      <div className='group/result relative'>
+        <Dialog.Trigger
+          className={cn(
+            stageClass,
+            'w-full cursor-zoom-in p-2 focus-visible:ring-2 focus-visible:ring-ring',
+          )}
+          aria-label='放大查看生成图片'
+        >
+          <FullImage
+            image={image}
+            alt={image.prompt}
+            className='max-h-full max-w-full rounded-lg object-contain'
+          />
+          <span className={cn(actionClass, 'right-15')} title='放大查看'>
+            <ZoomIn className='size-4' />
+          </span>
+        </Dialog.Trigger>
+        <a
+          className={cn(actionClass, 'right-4')}
+          href={imageUrl(image.id)}
+          download={image.id}
+          aria-label='下载原图'
+          title='下载原图'
+        >
+          <Download className='size-4' />
+        </a>
+      </div>
+      <Dialog.Portal>
+        <ImageViewer image={image} onDelete={onDelete} />
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+function ImageViewer({ image, onDelete }: ResultProps) {
+  const [ratio, setRatio] = useState<number>()
+  const popup = useRef<HTMLDivElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === popup.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+
+  async function toggleFullscreen() {
+    try {
+      if (fullscreen) await document.exitFullscreen()
+      else await popup.current?.requestFullscreen()
+    } catch {
+      toast.add({ type: 'error', title: '浏览器未允许全屏查看' })
+    }
+  }
+
+  function resize(next: number) {
+    const view = viewport.current
+    if (!view) return
+    const x = (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth
+    const y = (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
+    setZoom(next)
+    requestAnimationFrame(() =>
+      view.scrollTo(
+        view.scrollWidth * x - view.clientWidth / 2,
+        view.scrollHeight * y - view.clientHeight / 2,
+      ),
+    )
+  }
+
+  return (
+    <Dialog.Popup
+      ref={popup}
+      className='dark fixed inset-0 z-50 flex h-dvh flex-col bg-neutral-950 text-neutral-100 outline-none'
+    >
+      <Dialog.Title className='sr-only'>生成图片预览</Dialog.Title>
+      <div
+        ref={viewport}
+        className='[container-type:size] flex min-h-0 flex-1 items-start overflow-auto overscroll-contain'
+        onPointerDown={(event) => {
+          if (zoom > 1 && event.pointerType === 'mouse' && event.button === 0)
+            event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          if (
+            event.pointerType === 'mouse' &&
+            event.currentTarget.hasPointerCapture(event.pointerId)
+          )
+            event.currentTarget.scrollBy(-event.movementX, -event.movementY)
+        }}
       >
-        <Trash2 />
-      </Button>
-    </div>
+        <img
+          src={imageUrl(image.id)}
+          alt={image.prompt}
+          draggable={false}
+          className={cn(
+            'm-auto h-auto max-w-none shrink-0 select-none',
+            zoom > 1 && 'cursor-grab active:cursor-grabbing',
+          )}
+          onLoad={({ currentTarget }) =>
+            setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)
+          }
+          style={{ width: ratio ? `min(${zoom * 100}cqw, ${zoom * 100 * ratio}cqh)` : '100%' }}
+        />
+      </div>
+      <div className='flex flex-wrap items-center justify-center gap-1 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]'>
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          aria-label='缩小'
+          disabled={zoom <= 1}
+          onClick={() => resize(zoom - 0.5)}
+        >
+          <ZoomOut />
+        </Button>
+        <Button
+          variant='ghost'
+          size='sm'
+          className='w-16 tabular-nums'
+          title='适应窗口'
+          onClick={() => resize(1)}
+        >
+          {zoom * 100}%
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          aria-label='放大'
+          disabled={zoom >= 4}
+          onClick={() => resize(zoom + 0.5)}
+        >
+          <ZoomIn />
+        </Button>
+        {document.fullscreenEnabled && (
+          <Button
+            variant='ghost'
+            size='icon-sm'
+            aria-label={fullscreen ? '退出全屏' : '全屏查看'}
+            title={fullscreen ? '退出全屏' : '全屏查看'}
+            onClick={toggleFullscreen}
+          >
+            {fullscreen ? <Minimize /> : <Maximize />}
+          </Button>
+        )}
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          render={<a href={imageUrl(image.id)} download={image.id} aria-label='下载' />}
+        >
+          <Download />
+        </Button>
+        <Dialog.Close
+          render={<Button variant='ghost' size='icon-sm' aria-label='删除' />}
+          onClick={() => onDelete(image)}
+        >
+          <Trash2 />
+        </Dialog.Close>
+        <Dialog.Close render={<Button variant='ghost' size='icon-sm' aria-label='关闭预览' />}>
+          <X />
+        </Dialog.Close>
+      </div>
+    </Dialog.Popup>
   )
 }
 
