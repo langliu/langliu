@@ -10,6 +10,7 @@ export default defineConfig({
   },
   cloudflare: {
     name: 'nav',
+    placement: { region: 'aws:us-west-1' },
     // 只通过自定义域名访问，不开放 workers.dev 和版本预览地址。
     workers_dev: false,
     preview_urls: false,

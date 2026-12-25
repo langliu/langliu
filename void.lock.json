@@ -2,6 +2,9 @@
   "version": 1,
   "source": {
     "name": "nav",
+    "placement": {
+      "region": "aws:us-west-1"
+    },
     "workers_dev": false,
     "preview_urls": false,
     "routes": [
@@ -52,10 +55,13 @@
         "bucket_name": "nav-covers"
       }
     ],
-    "account_id": "c50226f9c0209f536f431996c521f7c9",
     "images": {
       "binding": "IMAGES"
+    },
+    "account_id": "c50226f9c0209f536f431996c521f7c9",
+    "placement": {
+      "region": "aws:us-west-1"
     }
   },
-  "text": "{\n  \"name\": \"nav\",\n  \"workers_dev\": false,\n  \"preview_urls\": false,\n  \"routes\": [\n    {\n      \"pattern\": \"console.liulang.si\",\n      \"custom_domain\": true\n    }\n  ],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"nav\",\n      \"database_id\": \"9a8476e4-417e-41e3-9125-e0bae72f27c6\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"COVERS\",\n      \"bucket_name\": \"nav-covers\"\n    }\n  ],\n  \"account_id\": \"c50226f9c0209f536f431996c521f7c9\",\n  \"images\": {\n    \"binding\": \"IMAGES\"\n  }\n}\n"
+  "text": "{\n  \"name\": \"nav\",\n  \"workers_dev\": false,\n  \"preview_urls\": false,\n  \"routes\": [\n    {\n      \"pattern\": \"console.liulang.si\",\n      \"custom_domain\": true\n    }\n  ],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"nav\",\n      \"database_id\": \"9a8476e4-417e-41e3-9125-e0bae72f27c6\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"COVERS\",\n      \"bucket_name\": \"nav-covers\"\n    }\n  ],\n  \"images\": {\n    \"binding\": \"IMAGES\"\n  },\n  \"account_id\": \"c50226f9c0209f536f431996c521f7c9\",\n  \"placement\": {\n    \"region\": \"aws:us-west-1\"\n  }\n}\n"
 }
