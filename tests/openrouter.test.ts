@@ -102,6 +102,29 @@ void test('Grok uses its own quality, pricing and reference limits without outpu
   await generateWithOpenRouter({ ...input, ...options, images: [url] })
 })
 
+void test('MAI-Image-2.7 sends only aspect ratio and background', async (t) => {
+  const model = 'microsoft/mai-image-2.7'
+  const options = normalizeImageOptions(model, { aspectRatio: '4:3', background: 'transparent' }, 0)
+  validateImageOptions(options, 5)
+  assert.throws(() => validateImageOptions(options, 6), /5 张/)
+  assert.throws(() => validateImageOptions({ ...options, count: 2 }, 0), /1–1/)
+  assert.equal(options.outputFormat, 'png')
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.ok(typeof init.body === 'string')
+    assert.deepEqual(JSON.parse(init.body), {
+      model,
+      prompt: input.prompt,
+      aspect_ratio: '4:3',
+      background: 'transparent',
+      response_format: 'b64_json',
+    })
+    return Response.json({ data: [{ b64_json: 'iVBORw==' }] })
+  })
+  assert.deepEqual(await generateWithOpenRouter({ ...input, ...options }), [
+    { b64_json: 'iVBORw==' },
+  ])
+})
+
 void test('Muse Image 2 reports missing credentials and provider errors', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ error: { message: 'Insufficient credits' } }, { status: 402 }),

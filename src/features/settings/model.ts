@@ -29,7 +29,7 @@ export const settingDefs: SettingDef[] = [
   {
     key: 'openrouter_api_key',
     label: 'OpenRouter API Key',
-    hint: '用于 Muse Image 2 和 Grok Imagine Image 2.0 生图，在 openrouter.ai/settings/keys 创建',
+    hint: '用于 Muse Image 2、Grok Imagine Image 2.0 和 MAI-Image-2.7 生图，在 openrouter.ai/settings/keys 创建',
   },
 ]
 

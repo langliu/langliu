@@ -97,6 +97,7 @@ export const imageModelIds = [
   'meta/muse-image-2',
   'muse-image-2-ext',
   'x-ai/grok-imagine-image-2.0',
+  'microsoft/mai-image-2.7',
   'qwen-image-3.0-pro',
   'wan2.7-image',
   'wan2.7-image-pro',
@@ -107,6 +108,8 @@ type ImageModel = {
   label: string
   ratios: readonly ImageRatio[]
   sizes: readonly ImageSize[]
+  /** 是否向接口传分辨率；MAI-Image-2.7 仅按比例出图。 */
+  resolution?: boolean
   editSizes?: readonly ImageSize[]
   autoSizeWithRatio?: boolean
   formats: readonly ImageFormat[]
@@ -185,6 +188,17 @@ export const imageModels: Record<ImageModelId, ImageModel> = {
     estimatePrice: grokImagePrice,
     formats: [],
     backgrounds: [],
+    watermark: false,
+    maxReferences: 5,
+  },
+  'microsoft/mai-image-2.7': {
+    provider: 'openrouter',
+    label: 'MAI-Image-2.7',
+    ratios: ['auto', '1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3'],
+    sizes: ['2K'],
+    resolution: false,
+    formats: [],
+    backgrounds: imageBackgrounds,
     watermark: false,
     maxReferences: 5,
   },

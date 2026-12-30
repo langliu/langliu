@@ -28,17 +28,25 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
     {
       title: 'AI 生图',
       description:
-        '按文字描述生成图片（支持 Grok Imagine Image 2.0、OpenRouter Muse Image 2、APIMart Muse Image 2.0 Ext、Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，返回首张图片内容及所有结果的路径。',
+        '按文字描述生成图片（支持 Grok Imagine Image 2.0、OpenRouter Muse Image 2、MAI-Image-2.7、APIMart Muse Image 2.0 Ext、Seedream 5.5 与百炼千问图像 / 万相模型），可附参考图做图生图。图片保存到图库，返回首张图片内容及所有结果的路径。',
       inputSchema: {
         prompt: z.string().trim().min(1),
         ...generateOptionsSchema.shape,
         model: generateOptionsSchema.shape.model.describe(
           imageModelIds
             .map((id) => {
-              const { label, sizes, formats, maxReferences, maxCount, maxGroup, customSize } =
-                imageModels[id]
+              const {
+                label,
+                sizes,
+                formats,
+                maxReferences,
+                maxCount,
+                maxGroup,
+                customSize,
+                resolution,
+              } = imageModels[id]
               const details = [
-                sizes.join('/'),
+                resolution === false ? '分辨率由模型决定' : sizes.join('/'),
                 formats.join('/') || '格式由模型决定',
                 `最多 ${maxReferences} 张参考图`,
                 `单次最多 ${maxCount ?? 1} 张`,
@@ -62,10 +70,10 @@ export function registerImageMcpTools(server: McpServer, db: Database) {
           '仅 Grok 支持画质 auto（默认）、low、medium',
         ),
         background: generateOptionsSchema.shape.background.describe(
-          '仅 Seedream 支持，透明背景必须输出 png',
+          'Seedream 和 MAI-Image-2.7 支持，透明背景必须输出 png',
         ),
         watermark: generateOptionsSchema.shape.watermark.describe(
-          '是否加水印，Grok 和 Muse 不支持',
+          '是否加水印，Grok、Muse 和 MAI-Image-2.7 不支持',
         ),
         image: z
           .array(referenceImageSchema)

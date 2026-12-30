@@ -24,8 +24,10 @@ export async function generateWithOpenRouter(
       model: input.model,
       prompt: input.prompt,
       aspect_ratio: input.aspectRatio === 'auto' ? undefined : input.aspectRatio,
-      resolution: input.size,
+      resolution: config.resolution === false ? undefined : input.size,
       output_format: config.formats.length ? input.outputFormat : undefined,
+      background:
+        config.backgrounds.length && input.background !== 'auto' ? input.background : undefined,
       quality: config.qualities ? (input.quality ?? 'auto') : undefined,
       n: input.count,
       response_format: (input.count ?? 1) > 1 ? 'url' : 'b64_json',
