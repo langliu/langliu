@@ -272,8 +272,16 @@ export async function parseEpub(
     }
   }
 
+  // 容忍重复 ID，与原来的 find 一样取首个条目。
+  const manifest = new Map<string, ManifestItem>()
+  for (const item of items) {
+    if (!manifest.has(item.id)) manifest.set(item.id, item)
+  }
   const spine = all(first(all(opf, 'spine')) ?? opf, 'itemref')
-    .map((element) => items.find((item) => item.id === element.getAttribute('idref')))
+    .map((element) => {
+      const id = element.getAttribute('idref')
+      return id === null ? undefined : manifest.get(id)
+    })
     .filter((item): item is ManifestItem => item !== undefined)
 
   const warnings: string[] = []

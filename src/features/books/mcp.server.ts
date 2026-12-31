@@ -5,7 +5,13 @@ import type { Database } from '~/lib/db.server'
 import { errorContent, jsonContent } from '~/lib/mcp-response'
 
 import { isValidCoverUrl } from './images'
-import { type BookDetail, bookStatuses, bookStatusLabels, readingOrder } from './model'
+import {
+  type BookDetail,
+  bookStatuses,
+  bookStatusLabels,
+  chapterContent,
+  readingOrder,
+} from './model'
 import {
   createBook,
   deleteChapter,
@@ -337,7 +343,8 @@ export function registerBookMcpTools(server: McpServer, db: Database) {
       try {
         const detail = await resolveBook(db, bookRef)
         const target = resolveChapter(detail, chapterRef)
-        const content = await getChapter(db, detail.id, target.id)
+        const chapter = await getChapter(db, detail.id, target.id)
+        const content = chapter && chapterContent(detail, chapter)
         if (!content) return errorContent('章节不存在。')
         return jsonContent(content)
       } catch (error) {
@@ -407,12 +414,12 @@ export function registerBookMcpTools(server: McpServer, db: Database) {
 
         const nextVolumeId =
           volumeRef === undefined
-            ? full.chapter.volumeId
+            ? full.volumeId
             : volumeRef === null
               ? null
               : resolveVolume(detail, volumeRef).id
-        const nextTitle = title ?? full.chapter.title
-        const nextContent = content ?? full.chapter.content
+        const nextTitle = title ?? full.title
+        const nextContent = content ?? full.content
 
         const saved = await saveChapter(db, {
           bookId: detail.id,

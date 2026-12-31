@@ -44,6 +44,7 @@ export type RssArticleStateResult = Pick<RssArticleSummary, 'id' | 'readAt' | 's
 
 /** 列表的一页。nextCursor 为空表示后面没有文章了。 */
 export type RssReaderPage = {
+  /** 仅首页返回订阅源，后续分页为空数组。 */
   feeds: RssFeedSummary[]
   articles: RssArticleSummary[]
   nextCursor: string | null

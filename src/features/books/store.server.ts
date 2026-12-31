@@ -1,3 +1,8 @@
+import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm'
+import type { BatchItem } from 'drizzle-orm/batch'
+
+import type { Database } from '~/lib/db.server'
+
 import {
   book,
   bookChapter,
@@ -5,12 +10,7 @@ import {
   bookReadingProgress,
   bookReadingState,
   bookVolume,
-} from '@schema'
-import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm'
-import type { BatchItem } from 'drizzle-orm/batch'
-
-import type { Database } from '~/lib/db.server'
-
+} from '../../../db/schema/books'
 import type {
   ChapterContent,
   ChapterSummary,
@@ -21,7 +21,6 @@ import type {
   BookSummaryProgress,
   ReadingProgress,
 } from './model'
-import { readingOrder } from './model'
 import { countWords } from './word-count'
 
 type BookInput = {
@@ -76,6 +75,29 @@ function clampRatio(value: number): number {
     return 0
   }
   return Math.min(1, Math.max(0, value))
+}
+
+// 工作台只需要最近阅读的两本书。进度时间相同时沿用书架的排序。
+export async function recentReading(db: Database, ownerId: string) {
+  const rows = await db
+    .select({
+      id: book.id,
+      name: book.name,
+      cover: book.cover,
+      chapterId: bookChapter.id,
+      chapterTitle: bookChapter.title,
+      scrollRatio: bookReadingProgress.scrollRatio,
+    })
+    .from(bookReadingProgress)
+    .innerJoin(book, eq(book.id, bookReadingProgress.bookId))
+    .innerJoin(
+      bookChapter,
+      and(eq(bookChapter.id, bookReadingProgress.chapterId), eq(bookChapter.bookId, book.id)),
+    )
+    .where(eq(bookReadingProgress.userId, ownerId))
+    .orderBy(desc(bookReadingProgress.updatedAt), desc(book.updatedAt), asc(book.name))
+    .limit(2)
+  return rows.map((row) => ({ ...row, scrollRatio: clampRatio(row.scrollRatio) }))
 }
 
 export async function listBooks(db: Database, ownerId?: string): Promise<BookSummary[]> {
@@ -172,34 +194,30 @@ export async function getBook(
       : Promise.resolve([]),
   ])
 
-  const inGroup = (volumeId: string | null): ChapterSummary[] =>
-    chapters
-      .filter((chapter) => chapter.volumeId === volumeId)
-      .map((chapter) => ({ ...chapter, index: 0 }))
-  const looseChapters = inGroup(null)
-  const groups: BookDetail['volumes'] = volumes.map((volume) => ({
-    id: volume.id,
-    name: volume.name,
-    chapters: inGroup(volume.id),
-  }))
-  // 阅读顺序里的序号要等整本书排好之后才能算
-  const ordered = readingOrder({ looseChapters, volumes: groups })
-  const positions = new Map(ordered.map((chapter, i) => [chapter.id, i + 1]))
-  const chapterById = new Map(ordered.map((chapter) => [chapter.id, chapter]))
-  const numbered = (chapter: ChapterSummary): ChapterSummary => ({
-    ...chapter,
-    index: positions.get(chapter.id) ?? 0,
-  })
+  const looseChapters: ChapterSummary[] = []
+  const groups = volumes.map((volume) => ({ ...volume, chapters: new Array<ChapterSummary>() }))
+  const byVolume = new Map<string | null, ChapterSummary[]>([[null, looseChapters]])
+  for (const group of groups) byVolume.set(group.id, group.chapters)
+  for (const chapter of chapters) {
+    byVolume.get(chapter.volumeId)?.push({ ...chapter, index: 0 })
+  }
 
+  // Map 插入顺序就是阅读顺序：未分卷在前，随后按卷编号。
   const progressRow = progressRows[0]
-  const matchedChapter = progressRow ? chapterById.get(progressRow.chapterId) : undefined
-  const matchedIndex = progressRow ? positions.get(progressRow.chapterId) : undefined
+  let matchedChapter: ChapterSummary | undefined
+  let index = 0
+  for (const group of byVolume.values()) {
+    for (const chapter of group) {
+      chapter.index = ++index
+      if (chapter.id === progressRow?.chapterId) matchedChapter = chapter
+    }
+  }
   const readingProgress: ReadingProgress | null =
-    progressRow && matchedChapter && matchedIndex
+    progressRow && matchedChapter
       ? {
           chapterId: progressRow.chapterId,
           chapterTitle: matchedChapter.title,
-          chapterIndex: matchedIndex,
+          chapterIndex: matchedChapter.index,
           scrollRatio: clampRatio(progressRow.scrollRatio),
           blockIndex:
             typeof progressRow.blockIndex === 'number' && progressRow.blockIndex >= 0
@@ -220,8 +238,8 @@ export async function getBook(
     updatedAt: found.updatedAt.getTime(),
     chapterCount: chapters.length,
     wordCount: chapters.reduce((total, chapter) => total + chapter.wordCount, 0),
-    volumes: groups.map((group) => ({ ...group, chapters: group.chapters.map(numbered) })),
-    looseChapters: looseChapters.map(numbered),
+    volumes: groups,
+    looseChapters,
     readingProgress,
   }
 }
@@ -575,13 +593,7 @@ export async function getChapter(
   db: Database,
   bookId: string,
   id: string,
-): Promise<ChapterContent | null> {
-  const detail = await getBook(db, bookId)
-  if (!detail) {
-    return null
-  }
-  const order = readingOrder(detail)
-  const index = order.findIndex((chapter) => chapter.id === id)
+): Promise<ChapterContent['chapter'] | null> {
   const chapter = (
     await db
       .select({
@@ -594,17 +606,7 @@ export async function getChapter(
       .from(bookChapter)
       .where(and(eq(bookChapter.bookId, bookId), eq(bookChapter.id, id)))
   )[0]
-  if (index < 0 || !chapter) {
-    return null
-  }
-  return {
-    bookId,
-    bookName: detail.name,
-    chapter,
-    index: index + 1,
-    prevId: order[index - 1]?.id ?? null,
-    nextId: order[index + 1]?.id ?? null,
-  }
+  return chapter ?? null
 }
 
 /** TXT 导入：按全书现有最大排序值继续往后排，保证新章节接在末尾。 */

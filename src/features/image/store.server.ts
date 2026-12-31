@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 
 import { generatedImage } from '@schema'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import { resolveApiKeys } from '~/lib/api-keys.server'
 import type { Database } from '~/lib/db.server'
@@ -22,17 +22,6 @@ import {
 import { generateWithOpenRouter } from './openrouter.server'
 import { generateWithSeedream } from './seedream.server'
 import { storeThumbnail } from './thumbnail.server'
-
-const LIST_LIMIT = 200
-
-export function loadGallery(db: Database, ownerId: string) {
-  return db
-    .select()
-    .from(generatedImage)
-    .where(eq(generatedImage.ownerId, ownerId))
-    .orderBy(desc(generatedImage.createdAt))
-    .limit(LIST_LIMIT)
-}
 
 type ImageResult = { url?: string; b64_json?: string; resolution?: string }
 

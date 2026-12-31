@@ -1,15 +1,18 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 
 import { ImageHistory } from '~/features/image/components/studio'
-
-const imagesRoute = getRouteApi('/_auth/_app/images')
+import { listImages } from '~/features/image/functions'
 
 export const Route = createFileRoute('/_auth/_app/images/history')({
+  loader: async () => {
+    const images = await listImages()
+    return { images, menu: { imageCount: images.length } }
+  },
   head: () => ({ meta: [{ title: '历史任务 · AI 生图' }] }),
   component: ImageHistoryPage,
 })
 
 function ImageHistoryPage() {
-  const { gallery } = imagesRoute.useLoaderData()
-  return <ImageHistory images={gallery.images} />
+  const { images } = Route.useLoaderData()
+  return <ImageHistory images={images} />
 }

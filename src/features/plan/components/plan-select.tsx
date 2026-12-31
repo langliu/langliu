@@ -118,11 +118,6 @@ export function describeDueDate(dueDate: string, isDone: boolean): DueDateState 
   return { label: dueDate, tone: 'normal', overdue: false }
 }
 
-export function isTaskOverdue(dueDate: string | null, status: TaskStatus) {
-  if (!dueDate || status === 'done') return false
-  return describeDueDate(dueDate, false).overdue
-}
-
 type PlanSelectProps<Value extends string> = Omit<
   Parameters<typeof Select<Value>>[0],
   'items' | 'children'

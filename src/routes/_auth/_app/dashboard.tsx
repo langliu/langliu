@@ -11,7 +11,7 @@ import {
   Rss,
   SlidersHorizontal,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import { getDashboardData } from '~/app/dashboard-data'
 import { readLayout, saveLayout, sections, type Section, type Layout } from '~/app/dashboard-layout'
@@ -51,16 +51,12 @@ const more = 'flex items-center gap-1 text-xs text-muted-foreground hover:text-f
 
 function Dashboard() {
   const { email, ownerId, navHome } = Route.useRouteContext()
-  const { board, books } = useLoaderData({ from: '/_auth/_app' })
-  const { tasks, articles, unread, feedCount, images, today, hour, siteScores } =
+  const { board } = useLoaderData({ from: '/_auth/_app' })
+  const { tasks, articles, unread, feedCount, images, today, hour, siteScores, reading } =
     Route.useLoaderData()
   const [layout, setLayout] = useState(() => readLayout(ownerId, navHome))
   const [editing, setEditing] = useState(false)
-  const sites = frequentSites(board, siteScores)
-  const reading = books
-    .filter((book) => book.readingProgress)
-    .sort((a, b) => (b.readingProgress?.updatedAt ?? 0) - (a.readingProgress?.updatedAt ?? 0))
-    .slice(0, 2)
+  const sites = useMemo(() => frequentSites(board, siteScores), [board, siteScores])
   const greeting = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'
   const visible = layout.order.filter((key) => !layout.hidden.includes(key))
   const panels: Record<Section, { link: ReactNode; content: ReactNode; empty: string }> = {
@@ -108,15 +104,13 @@ function Dashboard() {
       content:
         reading.length > 0 &&
         reading.map((book) => {
-          const progress = book.readingProgress
-          if (!progress) return null
-          const percent = Math.round(progress.scrollRatio * 100)
+          const percent = Math.round(book.scrollRatio * 100)
           return (
             <Link
               className={row}
               key={book.id}
               to='/books/$bookId/read/$chapterId'
-              params={{ bookId: book.id, chapterId: progress.chapterId }}
+              params={{ bookId: book.id, chapterId: book.chapterId }}
             >
               <BookCover
                 src={book.cover}
@@ -125,9 +119,7 @@ function Dashboard() {
               />
               <div className='min-w-0 flex-1'>
                 <div className='truncate font-medium'>{book.name}</div>
-                <p className='mt-1 truncate text-xs text-muted-foreground'>
-                  {progress.chapterTitle}
-                </p>
+                <p className='mt-1 truncate text-xs text-muted-foreground'>{book.chapterTitle}</p>
                 <div className='mt-3 flex items-center gap-3'>
                   <div className='h-1 flex-1 overflow-hidden rounded-full bg-muted'>
                     <div className='h-full bg-brand' style={{ width: `${percent}%` }} />

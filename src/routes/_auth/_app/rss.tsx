@@ -48,7 +48,10 @@ function RssPage() {
   const navigate = Route.useNavigate()
   // 阅读中改了已读或收藏，侧栏先按服务端返回的计数更新；加载器下次取回新数据后以它为准
   const [counts, setCounts] = useState<{ base: RssReaderPage; feeds: RssFeedCounts[] } | null>(null)
-  const latest = counts?.base === rss ? countIndex(counts.feeds) : null
+  const latest = useMemo(
+    () => (counts?.base === rss ? countIndex(counts.feeds) : null),
+    [counts, rss],
+  )
   usePublishShellMenu(
     useMemo(
       () =>

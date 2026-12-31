@@ -13,7 +13,7 @@ import {
   Plus,
   Tag,
 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useMemo, useState } from 'react'
 
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -79,14 +79,26 @@ export function TaskDetail({
   const [childTitle, setChildTitle] = useState('')
   const [addingChild, setAddingChild] = useState(false)
 
-  const parent = tasks.find(({ id }) => id === task.parentId)
-  const children = tasks.filter(({ parentId }) => parentId === task.id)
-  const doneChildren = children.filter(({ status }) => status === 'done').length
+  const { parent, children, related, blockers, blocking, doneChildren, unfinishedBlockers } =
+    useMemo(() => {
+      const children = tasks.filter(({ parentId }) => parentId === task.id)
+      function selected(ids: string[]) {
+        if (!ids.length) return []
+        const selectedIds = new Set(ids)
+        return tasks.filter(({ id }) => selectedIds.has(id))
+      }
+      const blockers = selected(task.blockedByTaskIds)
+      return {
+        parent: task.parentId ? tasks.find(({ id }) => id === task.parentId) : undefined,
+        children,
+        doneChildren: children.filter(({ status }) => status === 'done').length,
+        related: selected(task.relatedTaskIds),
+        blockers,
+        unfinishedBlockers: blockers.filter(({ status }) => status !== 'done'),
+        blocking: selected(task.blockingTaskIds),
+      }
+    }, [tasks, task])
   const childProgress = children.length > 0 ? Math.round((doneChildren / children.length) * 100) : 0
-  const related = tasks.filter(({ id }) => task.relatedTaskIds.includes(id))
-  const blockers = tasks.filter(({ id }) => task.blockedByTaskIds.includes(id))
-  const unfinishedBlockers = blockers.filter(({ status }) => status !== 'done')
-  const blocking = tasks.filter(({ id }) => task.blockingTaskIds.includes(id))
   const blocked = task.status !== 'done' && unfinishedBlockers.length > 0
   const hasDescription = Boolean(readTaskDescription(task.description).text.trim())
   const dueInfo = task.dueDate ? describeDueDate(task.dueDate, task.status === 'done') : null

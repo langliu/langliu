@@ -22,3 +22,8 @@ export const priorityLabels: Record<TaskPriority, string> = {
 export function taskNumber(task: { number: number }) {
   return `TASK-${task.number}`
 }
+
+// 截止日期已按 ISO 日历日期校验，列表统计和筛选复用同一个本地日期。
+export function isTaskOverdue(dueDate: string | null, status: TaskStatus, today: string) {
+  return !!dueDate && status !== 'done' && dueDate < today
+}

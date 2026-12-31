@@ -78,7 +78,8 @@ export function useReaderState(
       for (const article of list) {
         if (seen.has(article.id)) continue
         seen.add(article.id)
-        merged.push({ ...article, ...articleState.get(article.id) })
+        const state = articleState.get(article.id)
+        merged.push(state ? { ...article, ...state } : article)
       }
     }
     return merged

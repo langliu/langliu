@@ -171,20 +171,19 @@ function restoreOptions(image: GeneratedImage) {
 }
 
 export function ImageStudio({
-  images,
+  reuseImage,
   providers,
   reuseId,
 }: {
   reuseId?: string
-  images: GeneratedImage[]
+  reuseImage: GeneratedImage | null
   providers: Record<(typeof imageModels)[ImageModelId]['provider'], boolean>
 }) {
   const generate = useServerFn(generateImage)
   const remove = useServerFn(deleteImage)
   const router = useRouter()
   const [initial] = useState(() => {
-    const image = images.find((item) => item.id === reuseId)
-    const restored = image && restoreOptions(image)
+    const restored = reuseImage && restoreOptions(reuseImage)
     return restored && providers[imageModels[restored.id].provider] ? restored : undefined
   })
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
@@ -350,17 +349,16 @@ export function ImageStudio({
 
   useEffect(() => {
     if (!reuseId) return
-    const image = images.find((item) => item.id === reuseId)
     if (!initial) toast.add({ type: 'error', title: '历史记录不存在或模型不可用' })
     else
       toast.add({
         type: 'info',
-        title: image?.options
+        title: reuseImage?.options
           ? '已复用参数，参考图需重新添加'
           : '旧记录仅恢复提示词和可识别的基础参数',
       })
     void router.navigate({ to: '/images', search: {}, replace: true })
-  }, [reuseId, initial, images, router])
+  }, [reuseId, initial, reuseImage, router])
 
   return (
     <div className='flex min-h-full flex-col'>

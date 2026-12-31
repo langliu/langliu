@@ -44,6 +44,7 @@ import { cn } from '~/lib/utils'
 import { readTaskDescription } from '../description'
 import { patchTask, saveTask, setTaskStatus, type Task, type WorkspaceData } from '../functions'
 import {
+  isTaskOverdue,
   taskNumber,
   priorityLabels,
   statusLabels,
@@ -54,7 +55,7 @@ import {
 import { PlanEditor, type EditorState } from './editor'
 import {
   describeDueDate,
-  isTaskOverdue,
+  localIsoDate,
   PlanSelect,
   priorityColors,
   priorityItems,
@@ -324,7 +325,7 @@ export function PlanWorkspace({
   }, [effectiveTasks])
 
   const activeProject = projects.find(({ id }) => id === projectId)
-  const activeTask = effectiveTasks.find(({ id }) => id === taskId)
+  const activeTask = taskId ? taskById.get(taskId) : undefined
   const projectNames = useMemo(
     () => new Map(projects.map(({ id, name }) => [id, name])),
     [projects],
@@ -338,6 +339,7 @@ export function PlanWorkspace({
     [activeProject, effectiveTasks],
   )
 
+  const today = localIsoDate()
   const stats = useMemo(() => {
     let done = 0
     let inProgress = 0
@@ -350,12 +352,12 @@ export function PlanWorkspace({
       }
       if (task.status === 'in_progress') inProgress += 1
       if (task.blockedByTaskIds.some((id) => unfinishedTasks.has(id))) blockedCount += 1
-      if (isTaskOverdue(task.dueDate, task.status)) overdueCount += 1
+      if (isTaskOverdue(task.dueDate, task.status, today)) overdueCount += 1
     }
     const open = scopedTasks.length - done
     const progress = scopedTasks.length > 0 ? Math.round((done / scopedTasks.length) * 100) : 0
     return { done, open, inProgress, blockedCount, overdueCount, progress }
-  }, [scopedTasks, unfinishedTasks])
+  }, [scopedTasks, unfinishedTasks, today])
 
   const needle = query.trim().toLowerCase()
   const { grouped, visibleCount } = useMemo(() => {
@@ -375,7 +377,7 @@ export function PlanWorkspace({
         (task.status === 'done' || !task.blockedByTaskIds.some((id) => unfinishedTasks.has(id)))
       )
         continue
-      if (scope === 'overdue' && !isTaskOverdue(task.dueDate, task.status)) continue
+      if (scope === 'overdue' && !isTaskOverdue(task.dueDate, task.status, today)) continue
       if (
         needle &&
         ![
@@ -396,7 +398,17 @@ export function PlanWorkspace({
       }
     }
     return { grouped: groups, visibleCount: count }
-  }, [scopedTasks, priority, selectedTag, scope, needle, projectNames, unfinishedTasks, sortBy])
+  }, [
+    scopedTasks,
+    priority,
+    selectedTag,
+    scope,
+    needle,
+    projectNames,
+    unfinishedTasks,
+    sortBy,
+    today,
+  ])
 
   const isFiltering =
     Boolean(needle) || priority !== 'all' || scope !== 'all' || Boolean(selectedTag)

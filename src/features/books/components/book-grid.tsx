@@ -10,7 +10,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import { type CSSProperties, useState } from 'react'
+import { type CSSProperties, useMemo, useState } from 'react'
 
 import { ConfirmDialog } from '~/components/confirm-dialog'
 import { Button } from '~/components/ui/button'
@@ -39,6 +39,18 @@ const coverLinkClass =
   'relative block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 export function BookGrid({ books, library }: { books: BookSummary[]; library: Library }) {
+  const membership = useMemo(
+    () => ({
+      finished: new Set(library.finished),
+      wanted: new Set(library.wanted),
+      collections: library.collections.map(({ id, name, bookIds }) => ({
+        id,
+        name,
+        bookIds: new Set(bookIds),
+      })),
+    }),
+    [library],
+  )
   const change = useLibraryChange()
   const { download, downloading } = useEpubDownload()
   const router = useRouter()
@@ -97,8 +109,8 @@ export function BookGrid({ books, library }: { books: BookSummary[]; library: Li
       <div className='grid grid-cols-2 gap-x-5 gap-y-7 min-[440px]:grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] lg:gap-x-8'>
         {books.map((book, index) => {
           const params = { bookId: book.id }
-          const finished = library.finished.includes(book.id)
-          const wanted = library.wanted.includes(book.id)
+          const finished = membership.finished.has(book.id)
+          const wanted = membership.wanted.has(book.id)
           const progress = book.readingProgress
           const percent = library.percent[book.id]
           const label = finished
@@ -226,10 +238,10 @@ export function BookGrid({ books, library }: { books: BookSummary[]; library: Li
                         {library.collections.length === 0 ? (
                           <DropdownMenuItem disabled>请先在侧栏新建藏书</DropdownMenuItem>
                         ) : (
-                          library.collections.map((collection) => (
+                          membership.collections.map((collection) => (
                             <DropdownMenuCheckboxItem
                               key={collection.id}
-                              checked={collection.bookIds.includes(book.id)}
+                              checked={collection.bookIds.has(book.id)}
                               // 不关闭菜单，方便一次勾选多个藏书
                               closeOnClick={false}
                               onCheckedChange={(enabled) =>

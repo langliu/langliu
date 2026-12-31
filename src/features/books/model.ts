@@ -97,6 +97,24 @@ export function readingOrder(
   return [...detail.looseChapters, ...detail.volumes.flatMap((volume) => volume.chapters)]
 }
 
+/** 阅读页和 MCP 都已加载目录，正文查询无需再次读取全书。 */
+export function chapterContent(
+  detail: BookDetail,
+  chapter: ChapterContent['chapter'],
+): ChapterContent | null {
+  const order = readingOrder(detail)
+  const index = order.findIndex((item) => item.id === chapter.id)
+  if (index < 0) return null
+  return {
+    bookId: detail.id,
+    bookName: detail.name,
+    chapter,
+    index: index + 1,
+    prevId: order[index - 1]?.id ?? null,
+    nextId: order[index + 1]?.id ?? null,
+  }
+}
+
 export function formatWords(words: number) {
   return words.toLocaleString('zh-CN')
 }

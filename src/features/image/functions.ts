@@ -18,13 +18,28 @@ const idInput = z.object({ id: z.string().min(1) })
 export const listImages = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
   .handler(async ({ context: { db, ownerId } }) => {
-    const [{ loadGallery }, { resolveApiKeys }] = await Promise.all([
-      import('./store.server'),
+    const { loadGallery } = await import('./gallery.server')
+    return loadGallery(db, ownerId)
+  })
+
+export const getReuseImage = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .validator(idInput)
+  .handler(async ({ context: { db, ownerId }, data }) => {
+    const { loadReuseImage } = await import('./gallery.server')
+    return loadReuseImage(db, ownerId, data.id)
+  })
+
+export const getStudio = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .handler(async ({ context: { db, ownerId } }) => {
+    const [{ countGallery }, { resolveApiKeys }] = await Promise.all([
+      import('./gallery.server'),
       import('~/lib/api-keys.server'),
     ])
-    const [images, keys] = await Promise.all([loadGallery(db, ownerId), resolveApiKeys(db)])
+    const [imageCount, keys] = await Promise.all([countGallery(db, ownerId), resolveApiKeys(db)])
     return {
-      images,
+      imageCount,
       providers: {
         ark: Boolean(keys.ark_api_key),
         bailian: Boolean(keys.bailian_api_key),
@@ -34,7 +49,7 @@ export const listImages = createServerFn({ method: 'GET' })
     }
   })
 
-export type GeneratedImage = Awaited<ReturnType<typeof listImages>>['images'][number]
+export type GeneratedImage = Awaited<ReturnType<typeof listImages>>[number]
 
 export const generateImage = createServerFn({ method: 'POST' })
   .middleware([authMiddleware])

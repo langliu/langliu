@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { changeLibrary, getLibrary } from '../src/features/books/library.server.ts'
+import { chapterContent, readingOrder } from '../src/features/books/model.ts'
+import { getBook, getChapter, recentReading } from '../src/features/books/store.server.ts'
 import { createDatabase } from './helpers/database.ts'
 
 const NOW = Math.floor(Date.now() / 1000)
@@ -293,4 +295,59 @@ await test('删掉一本书后，它在藏书和欲读/读完里的记录一并�
     finished: [],
     percent: {},
   })
+})
+
+await test('复用图书目录定位首尾和跨卷章节，正文仍按图书隔离', async () => {
+  const store = setup()
+  addVolume(store, 'empty', 'n1', -1)
+  addProgress(store, 'user-a', 'n1', 'a2', 0.5)
+  const detail = await getBook(store.db, 'n1', 'user-a')
+  assert.ok(detail)
+  assert.deepEqual(detail.volumes[0].chapters, [])
+  assert.equal(detail.readingProgress?.chapterIndex, 4)
+  const ids = ['l1', 'l2', 'a1', 'a2', 'b1']
+  assert.deepEqual(
+    readingOrder(detail).map(({ id, index }) => [id, index]),
+    ids.map((id, i) => [id, i + 1]),
+  )
+  for (const [i, id] of ids.entries()) {
+    const body = await getChapter(store.db, 'n1', id)
+    assert.ok(body)
+    assert.deepEqual(chapterContent(detail, body), {
+      bookId: 'n1',
+      bookName: '书 n1',
+      chapter: body,
+      index: i + 1,
+      prevId: ids[i - 1] ?? null,
+      nextId: ids[i + 1] ?? null,
+    })
+  }
+  assert.equal(await getChapter(store.db, 'n1', 'x1'), null)
+  const other = await getChapter(store.db, 'n2', 'x1')
+  assert.ok(other)
+  assert.equal(chapterContent(detail, other), null)
+})
+
+await test('工作台只返回本人最近的两本书，同秒按书架顺序排列，过滤跨书进度', async () => {
+  const store = setup()
+  addProgress(store, 'user-a', 'n1', 'a1', 0.2)
+  addProgress(store, 'user-a', 'n2', 'x1', 0.3)
+  addProgress(store, 'user-a', 'n3', 'x2', 0.4)
+  addProgress(store, 'user-a', 'n4', 'z1', 1.2)
+  addProgress(store, 'user-b', 'n3', 'y1', 0)
+  store.query(
+    "update novel_reading_progress set updated_at=updated_at+1 where novel_id in ('n3','n4')",
+  )
+  const rows = await recentReading(store.db, 'user-a')
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.chapterId, row.scrollRatio]),
+    [
+      ['n4', 'z1', 1],
+      ['n1', 'a1', 0.2],
+    ],
+  )
+  assert.deepEqual(
+    (await recentReading(store.db, 'user-b')).map((row) => row.id),
+    ['n3'],
+  )
 })

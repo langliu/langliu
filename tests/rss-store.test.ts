@@ -178,6 +178,7 @@ await test('列表按游标翻页不重不漏，按发布时间从新到旧，�
   let cursor: string | null | undefined
   do {
     const page = await loadReaderPage(store.db, 'user-a', { view: 'all' }, cursor)
+    assert.equal(page.feeds.length, cursor ? 0 : 1)
     sizes.push(page.articles.length)
     for (const article of page.articles) seen.push(article.id)
     cursor = page.nextCursor
@@ -194,4 +195,23 @@ await test('列表按游标翻页不重不漏，按发布时间从新到旧，�
     stamps,
     [...stamps].sort((left, right) => right - left),
   )
+})
+
+await test('空订阅源在首页和状态更新后的未读数均为零', async () => {
+  const store = setup()
+  store.query(
+    "insert into rss_feed(id,owner_id,title,url,created_at) values('empty','user-a','空','https://empty.example',1)",
+  )
+  const page = await loadReaderPage(store.db, 'user-a', { view: 'all' })
+  assert.deepEqual(
+    pageCounts(page.feeds).find((feed) => feed.id === 'empty'),
+    {
+      id: 'empty',
+      articleCount: 0,
+      unreadCount: 0,
+      starredCount: 0,
+    },
+  )
+  const state = await setArticleState(store.db, 'user-a', { id: 'a-1', read: true })
+  assert.equal(state.feeds.find((feed) => feed.id === 'empty')?.unreadCount, 0)
 })

@@ -42,17 +42,28 @@ const articleOrder = [
 
 /** 订阅源列表，连同每个源的总数、未读数和收藏数。 */
 function feedCountsQuery(db: Database, ownerId: string) {
+  // 先按订阅源聚合文章，避免分组时为每篇文章复制订阅源的标题、描述等字段。
+  const counts = db
+    .select({
+      feedId: rssArticle.feedId,
+      total: sql<number>`count(*)`.as('total'),
+      unread: sql<number>`count(*) - count(${rssArticle.readAt})`.as('unread'),
+      starred: sql<number>`count(${rssArticle.starredAt})`.as('starred'),
+    })
+    .from(rssArticle)
+    .where(inArray(rssArticle.feedId, ownedFeeds(db, ownerId)))
+    .groupBy(rssArticle.feedId)
+    .as('counts')
   return db
     .select({
       ...getTableColumns(rssFeed),
-      articleCount: sql<number>`count(${rssArticle.id})`,
-      unreadCount: sql<number>`coalesce(sum(${rssArticle.readAt} is null), 0)`,
-      starredCount: sql<number>`coalesce(sum(${rssArticle.starredAt} is not null), 0)`,
+      articleCount: sql<number>`coalesce(${counts.total}, 0)`,
+      unreadCount: sql<number>`coalesce(${counts.unread}, 0)`,
+      starredCount: sql<number>`coalesce(${counts.starred}, 0)`,
     })
     .from(rssFeed)
-    .leftJoin(rssArticle, eq(rssArticle.feedId, rssFeed.id))
+    .leftJoin(counts, eq(counts.feedId, rssFeed.id))
     .where(eq(rssFeed.ownerId, ownerId))
-    .groupBy(rssFeed.id)
     .orderBy(desc(rssFeed.createdAt))
 }
 
@@ -97,7 +108,8 @@ export async function loadReaderPage(
 ): Promise<RssReaderPage> {
   const position = cursor ? decodeCursor(cursor) : null
   const [feeds, rows] = await Promise.all([
-    loadFeeds(db, ownerId),
+    // 后续分页仅追加文章，侧栏沿用首页和状态更新返回的计数。
+    position ? [] : loadFeeds(db, ownerId),
     db
       .select({ ...articleSummary, createdAt: rssArticle.createdAt })
       .from(rssArticle)
