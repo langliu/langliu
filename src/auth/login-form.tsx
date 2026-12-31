@@ -8,6 +8,7 @@ import { Label } from '~/components/ui/label'
 import { toast } from '~/components/ui/toast'
 
 import { authClient } from './client'
+import { clearSessionCache } from './session'
 
 export function LoginForm({ setup, redirectTo = '/' }: { setup: boolean; redirectTo?: string }) {
   const router = useRouter()
@@ -41,6 +42,7 @@ export function LoginForm({ setup, redirectTo = '/' }: { setup: boolean; redirec
       title: setup ? '账号创建成功' : '登录成功',
       type: 'success',
     })
+    clearSessionCache()
     await router.invalidate()
     await router.navigate({ href: redirectTo })
   }

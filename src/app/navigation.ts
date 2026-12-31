@@ -5,7 +5,6 @@ import {
   Folder,
   LayoutGrid,
   House,
-  Library,
   MapIcon,
   PanelsTopLeft,
   Rss,
@@ -16,8 +15,6 @@ import {
 } from 'lucide-react'
 
 import { countCategoryLinks, type NavCategory } from '~/features/nav/model'
-import { novelStatusDot } from '~/features/novels/components/status-dot'
-import type { NovelSummary } from '~/features/novels/model'
 import type { RssFeedSummary } from '~/features/rss/model'
 import { totalResources } from '~/features/video/catalog'
 import { videoChannels } from '~/features/video/channels'
@@ -25,7 +22,7 @@ import { videoChannels } from '~/features/video/channels'
 export const apps = [
   { key: 'dashboard', label: '工作台', icon: House, authOnly: true },
   { key: 'nav', label: '个人导航', icon: Compass, authOnly: true },
-  { key: 'novels', label: '小说书架', icon: BookOpen, authOnly: true },
+  { key: 'books', label: '图书', icon: BookOpen, authOnly: true },
   {
     key: 'plan',
     label: '项目管理',
@@ -49,7 +46,6 @@ export type SidebarData = {
   /** 未登录访问公开页时为 null */
   email: string | null
   board: NavCategory[]
-  novels: NovelSummary[]
   projects?: { id: string; name: string; taskCount: number }[]
   rss?: { feeds: Pick<RssFeedSummary, 'id' | 'title' | 'unreadCount'>[]; unread: number }
   imageCount?: number
@@ -59,7 +55,7 @@ export function currentApp(pathname: string): AppKey {
   if (pathname === '/dashboard') return 'dashboard'
   if (pathname === '/settings') return 'settings'
   if (pathname === '/nav') return 'nav'
-  if (pathname.startsWith('/novels')) return 'novels'
+  if (pathname.startsWith('/books')) return 'books'
   if (pathname === '/video') return 'video'
   if (pathname === '/plan') return 'plan'
   if (pathname.startsWith('/rss')) return 'rss'
@@ -72,7 +68,6 @@ type MenuItem = {
   count?: number
   title?: string
   icon?: LucideIcon
-  dot?: string
 }
 
 export type AppMenu = {
@@ -90,8 +85,8 @@ function selected(items: { id: string }[], value: string | null) {
 
 /** 只为当前预览的应用生成菜单。预览另一个应用不触发页面数据请求。 */
 export function getAppMenu(
-  app: AppKey,
-  { board, novels, projects = [], rss, imageCount }: SidebarData,
+  app: Exclude<AppKey, 'books'>,
+  { board, projects = [], rss, imageCount }: SidebarData,
   { pathname, searchStr, hash }: { pathname: string; searchStr: string; hash: string },
 ): AppMenu {
   const search = new URLSearchParams(searchStr)
@@ -121,19 +116,6 @@ export function getAppMenu(
         selectedId: selected(items, search.get('cat')),
       }
     }
-    case 'novels':
-      return {
-        subtitle: `${novels.length} 本收藏`,
-        all: { label: '全部小说', count: novels.length, icon: Library },
-        groupLabel: '我的书架',
-        items: novels.map(({ id, name, status, chapterCount }) => ({
-          id,
-          label: name,
-          count: chapterCount,
-          dot: novelStatusDot[status],
-        })),
-        selectedId: pathname.split('/')[2],
-      }
     case 'plan': {
       const count = projects.length
         ? projects.reduce((sum, item) => sum + item.taskCount, 0)

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { isValidCoverKey } from '~/features/novels/images'
+import { isValidCoverKey } from '~/features/books/images'
 import { getImageBucket } from '~/lib/storage.server'
 
 const notFound = () => new Response('Not Found', { status: 404 })

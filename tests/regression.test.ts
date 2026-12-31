@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 
-import { readZip } from '../src/features/novels/import/zip.ts'
+import { readZip } from '../src/features/books/import/zip.ts'
 import { parseFeed } from '../src/features/rss/parse.server.ts'
 
 function migration(file: string) {

@@ -103,14 +103,11 @@ export function SidebarMenuGroups({
         ) : (
           <Link to={id ? '/images/history' : '/images'} onClick={closeMobile} />
         )
-      case 'novels':
-        if (onVideo) {
-          return <FullPageLink href={id ? `/novels/${id}` : '/novels'} onClick={closeMobile} />
-        }
-        return id ? (
-          <Link to='/novels/$novelId' params={{ novelId: id }} onClick={closeMobile} />
+      case 'books':
+        return onVideo ? (
+          <FullPageLink href='/books' onClick={closeMobile} />
         ) : (
-          <Link to='/novels' onClick={closeMobile} />
+          <Link to='/books' onClick={closeMobile} />
         )
     }
   }
@@ -132,14 +129,12 @@ export function SidebarMenuGroups({
               aria-hidden='true'
               className={cn(
                 'size-1.5 shrink-0 rounded-full',
-                item.dot ??
-                  (active
-                    ? 'ml-1 bg-brand transition-colors'
-                    : 'ml-1 bg-muted-foreground/40 transition-colors'),
+                'ml-1 transition-colors',
+                active ? 'bg-brand' : 'bg-muted-foreground/40',
               )}
             />
           )}
-          <span className={cn('truncate', item.dot && 'min-w-0 flex-1')}>{item.label}</span>
+          <span className='truncate'>{item.label}</span>
           {item.count !== undefined ? <CountPill count={item.count} active={active} /> : null}
         </SidebarMenuButton>
       </SidebarMenuItem>

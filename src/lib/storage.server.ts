@@ -18,7 +18,7 @@ type ImageBucket = {
   delete(key: string): Promise<unknown>
 }
 
-/** 小说封面、正文插图、任务图片与 AI 生成图片的对象存储；void.config 里声明为 COVERS 绑定，未配置时返回 null。 */
+/** 图书封面、正文插图、任务图片与 AI 生成图片的对象存储；void.config 里声明为 COVERS 绑定，未配置时返回 null。 */
 export function getImageBucket(): ImageBucket | null {
   return (env as { COVERS?: ImageBucket }).COVERS ?? null
 }

@@ -37,7 +37,7 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex: String.raw`^(?:~/|(?:\.\./)+)(?:app|routes|features|nav|novels|plan|rss|image|settings|video)/`,
+                  regex: String.raw`^(?:~/|(?:\.\./)+)(?:app|routes|features|nav|books|plan|rss|image|settings|video)/`,
                   message: '跨业务组合放在 src/app 或 src/routes，共享能力放在公共层。',
                 },
               ],

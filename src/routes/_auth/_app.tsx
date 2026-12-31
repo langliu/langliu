@@ -1,15 +1,16 @@
-import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useLocation, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { AppShell } from '~/app/shell'
 import { loadShellData } from '~/app/shell-data'
 import { ShellMenuProvider, useShellMenu } from '~/app/shell-menu'
 import { NotFoundStatus } from '~/app/status-pages'
+import { isReaderRoute } from '~/features/books/model'
 
 // RSS 阅读和章节编辑是分栏工作台，只让页面内部滚动
-const LOCKED_PATH_RE = /^\/(?:rss(?:\/|$)|novels\/[^/]+\/chapters\/[^/]+$)/
+const LOCKED_PATH_RE = /^\/(?:rss(?:\/|$)|books\/[^/]+\/chapters\/[^/]+$)/
 
-// 登录后带侧栏的页面都挂在这里；阅读页（/read）留在 _auth 下保持无侧栏
+// 登录后带侧栏的页面都挂在这里；阅读页也挂在 /books 下，但不带外壳
 export const Route = createFileRoute('/_auth/_app')({
   loader: loadShellData,
   component: AppLayout,
@@ -18,7 +19,12 @@ export const Route = createFileRoute('/_auth/_app')({
 })
 
 function AppLayout() {
-  return (
+  // 跟着已渲染的 matches 走：location 在导航开始就变，resolvedLocation 又晚一拍，
+  // 用它们外壳都会和 <Outlet /> 里的页面错开一帧
+  const bare = useRouterState({ select: (state) => isReaderRoute(state.matches) })
+  return bare ? (
+    <Outlet />
+  ) : (
     <ShellFrame>
       <Outlet />
     </ShellFrame>
@@ -44,14 +50,14 @@ function ShellFrame({ children }: { children: ReactNode }) {
 
 function ShellBody({ children }: { children: ReactNode }) {
   const { email } = Route.useRouteContext()
-  const { board, novels } = Route.useLoaderData()
+  const { board } = Route.useLoaderData()
   const menu = useShellMenu()
   const lockViewport = useLocation({
     select: (location) => LOCKED_PATH_RE.test(location.pathname),
   })
 
   return (
-    <AppShell email={email} board={board} novels={novels} {...menu} lockViewport={lockViewport}>
+    <AppShell email={email} board={board} {...menu} lockViewport={lockViewport}>
       {children}
     </AppShell>
   )

@@ -27,9 +27,9 @@ import {
 } from '~/components/ui/sheet'
 import { Switch } from '~/components/ui/switch'
 import { toast } from '~/components/ui/toast'
+import { BookCover } from '~/features/books/components/book-cover'
 import { SitePin, trackVisit } from '~/features/nav/components/site-pin'
 import { frequentSites } from '~/features/nav/frequent'
-import { NovelCover } from '~/features/novels/components/novel-cover'
 import { cn } from '~/lib/utils'
 
 export const Route = createFileRoute('/_auth/_app/dashboard')({
@@ -51,13 +51,13 @@ const more = 'flex items-center gap-1 text-xs text-muted-foreground hover:text-f
 
 function Dashboard() {
   const { email, ownerId, navHome } = Route.useRouteContext()
-  const { board, novels } = useLoaderData({ from: '/_auth/_app' })
+  const { board, books } = useLoaderData({ from: '/_auth/_app' })
   const { tasks, articles, unread, feedCount, images, today, hour, siteScores } =
     Route.useLoaderData()
   const [layout, setLayout] = useState(() => readLayout(ownerId, navHome))
   const [editing, setEditing] = useState(false)
   const sites = frequentSites(board, siteScores)
-  const books = novels
+  const reading = books
     .filter((book) => book.readingProgress)
     .sort((a, b) => (b.readingProgress?.updatedAt ?? 0) - (a.readingProgress?.updatedAt ?? 0))
     .slice(0, 2)
@@ -99,15 +99,15 @@ function Dashboard() {
     },
     reading: {
       link: (
-        <Link className={more} to='/novels'>
+        <Link className={more} to='/books'>
           书架
           <ChevronRight className='size-3.5' />
         </Link>
       ),
       empty: '开始阅读后，可在这里回到上次的位置',
       content:
-        books.length > 0 &&
-        books.map((book) => {
+        reading.length > 0 &&
+        reading.map((book) => {
           const progress = book.readingProgress
           if (!progress) return null
           const percent = Math.round(progress.scrollRatio * 100)
@@ -115,10 +115,10 @@ function Dashboard() {
             <Link
               className={row}
               key={book.id}
-              to='/read/$novelId/$chapterId'
-              params={{ novelId: book.id, chapterId: progress.chapterId }}
+              to='/books/$bookId/read/$chapterId'
+              params={{ bookId: book.id, chapterId: progress.chapterId }}
             >
-              <NovelCover
+              <BookCover
                 src={book.cover}
                 name={book.name}
                 className='w-16 shrink-0 rounded-md p-1.5'

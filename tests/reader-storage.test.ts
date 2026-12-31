@@ -6,7 +6,7 @@ import {
   PREFS_KEY,
   readReaderSnapshot,
   readerCookie,
-} from '../src/features/novels/reader-storage.ts'
+} from '../src/features/books/reader-storage.ts'
 
 /** 模拟浏览器把 readerCookie 写入后，下一次请求带上的 Cookie 头。 */
 function cookieHeader(...pairs: Array<[string, string | null]>) {

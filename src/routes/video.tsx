@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { AppShell } from '~/app/shell'
-import { loadShellData } from '~/app/shell-data'
 import { getSession } from '~/auth/session'
+import { getNavBoard } from '~/features/nav/functions'
 import { analyticsScripts, getAnalyticsConfig } from '~/features/video/analytics'
 import { VideoDirectory } from '~/features/video/components/video-directory'
 
@@ -10,9 +10,9 @@ export const Route = createFileRoute('/video')({
   loader: async () => {
     const [analytics, session] = await Promise.all([getAnalyticsConfig(), getSession()])
     if (!session) {
-      return { analytics, email: null, board: [], novels: [] }
+      return { analytics, email: null, board: [] }
     }
-    return { analytics, email: session.user.email, ...(await loadShellData()) }
+    return { analytics, email: session.user.email, board: await getNavBoard() }
   },
   head: ({ loaderData }) => ({
     meta: [
@@ -29,9 +29,9 @@ export const Route = createFileRoute('/video')({
 })
 
 function VideoPage() {
-  const { analytics, email, board, novels } = Route.useLoaderData()
+  const { analytics, email, board } = Route.useLoaderData()
   return (
-    <AppShell email={email} board={board} novels={novels}>
+    <AppShell email={email} board={board}>
       <VideoDirectory gtmId={analytics.gtmId} />
     </AppShell>
   )

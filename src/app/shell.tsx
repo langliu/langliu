@@ -3,6 +3,7 @@ import { Command, LogIn, LogOut, Settings } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState, useSyncExternalStore } from 'react'
 
 import { authClient } from '~/auth/client'
+import { clearSessionCache } from '~/auth/session'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +28,7 @@ import {
   useSidebar,
 } from '~/components/ui/sidebar'
 import { TooltipProvider } from '~/components/ui/tooltip'
+import { LibrarySidebar } from '~/features/books/components/library-sidebar'
 import { cn } from '~/lib/utils'
 
 import { apps, currentApp, getAppMenu, type AppKey, type SidebarData } from './navigation'
@@ -58,7 +60,7 @@ export function AppShell({
         <AppSidebar {...data} />
         <SidebarInset
           className={cn(
-            'app-canvas-glow relative border border-border/50 md:shadow-2xl',
+            'app-canvas-glow relative',
             lockViewport ? 'min-h-0 overflow-hidden' : 'overflow-x-clip',
           )}
         >
@@ -69,7 +71,10 @@ export function AppShell({
   )
 }
 
-/** 账号头像：邮箱首字母 + 品牌渐变底，侧栏折叠时整格填满图标按钮。 */
+// 外层折叠只隐藏二级菜单，一级按钮不跟随 SidebarMenuButton 的折叠尺寸。
+const railButton =
+  'size-9! justify-center rounded-[10px]! p-0! group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0!'
+
 function AccountAvatar({ initial }: { initial: string | null }) {
   return (
     <div className='flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand/30 to-violet-500/30 text-xs font-semibold text-foreground ring-1 ring-foreground/15 select-none'>
@@ -101,6 +106,7 @@ function AccountMenu({
 
   async function signOut() {
     await authClient.signOut()
+    clearSessionCache()
     await router.navigate({ to: '/login' })
   }
 
@@ -110,7 +116,10 @@ function AccountMenu({
         render={
           <SidebarMenuButton
             tooltip={{ children: userName, hidden: !showTooltip }}
-            className='size-9! justify-center rounded-[10px]! p-0! hover:bg-foreground/[0.06] data-popup-open:bg-foreground/10'
+            className={cn(
+              railButton,
+              'hover:bg-foreground/[0.06] data-popup-open:bg-foreground/10',
+            )}
           />
         }
       >
@@ -180,7 +189,8 @@ function AppSidebar(data: SidebarData) {
   }
 
   const visibleApps = email ? apps : apps.filter((item) => !item.authOnly)
-  const menu = getAppMenu(selectedApp, data, { pathname, searchStr, hash })
+  const menu =
+    selectedApp === 'books' ? null : getAppMenu(selectedApp, data, { pathname, searchStr, hash })
   const userName = email ? email.split('@')[0] || email : null
   const userInitial = email ? email.trim().charAt(0).toUpperCase() : null
 
@@ -191,6 +201,13 @@ function AppSidebar(data: SidebarData) {
   }
 
   function selectApp(app: AppKey) {
+    if (app === 'books' && routeApp !== 'books') {
+      closeMobile()
+      if (!isMobile) setOpen(true)
+      if (onVideo) window.location.assign('/books')
+      else void router.navigate({ to: '/books' })
+      return
+    }
     setSelectedApp(app)
     if (app === 'dashboard') {
       closeMobile()
@@ -205,19 +222,19 @@ function AppSidebar(data: SidebarData) {
 
   const activeMeta = apps.find((item) => item.key === selectedApp) ?? apps[0]
   return (
-    <Sidebar variant='inset' collapsible='icon' className='overflow-hidden'>
+    <Sidebar collapsible='icon' className='overflow-hidden group-data-[side=left]:border-r-0'>
       <div className='flex size-full flex-row overflow-hidden'>
         {/* 一级菜单：最左侧独立的纯图标应用切换栏 */}
         <Sidebar
           collapsible='none'
-          className='w-(--sidebar-width-icon)! shrink-0 border-r border-black/[0.06] bg-black/[0.04] group-data-[collapsible=icon]:border-r-0 group-data-[collapsible=icon]:bg-transparent dark:border-white/[0.06] dark:bg-black/20'
+          className='w-(--sidebar-width-icon)! shrink-0 border-r border-black/[0.06] bg-black/[0.04] dark:border-white/[0.06] dark:bg-black/20'
         >
           <SidebarHeader className='items-center px-0 pt-2.5 pb-2'>
             <SidebarMenu className='items-center'>
               <SidebarMenuItem className='flex justify-center'>
                 <SidebarMenuButton
                   size='lg'
-                  className='group/brand size-9! justify-center rounded-[10px]! p-0! hover:bg-transparent'
+                  className={cn(railButton, 'group/brand hover:bg-transparent')}
                   tooltip={{ children: 'langliu', hidden: isMobile }}
                   render={
                     email ? (
@@ -273,7 +290,8 @@ function AppSidebar(data: SidebarData) {
                           isActive={active}
                           onClick={() => selectApp(app.key)}
                           className={cn(
-                            'relative size-9! justify-center rounded-[10px]! p-0! transition-all duration-200',
+                            railButton,
+                            'relative transition-all duration-200',
                             active
                               ? 'bg-brand/16! text-brand! shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ring-1 ring-brand/35'
                               : 'text-muted-foreground/75 hover:bg-foreground/[0.06] hover:text-foreground',
@@ -313,7 +331,10 @@ function AppSidebar(data: SidebarData) {
                 ) : (
                   <SidebarMenuButton
                     render={<FullPageLink href='/login' />}
-                    className='size-9! justify-center rounded-[10px]! p-0! text-muted-foreground hover:bg-brand/15 hover:text-brand'
+                    className={cn(
+                      railButton,
+                      'text-muted-foreground hover:bg-brand/15 hover:text-brand',
+                    )}
                     tooltip={{ children: '登录', hidden: isMobile }}
                   >
                     <LogIn className='size-4' />
@@ -328,36 +349,42 @@ function AppSidebar(data: SidebarData) {
         {/* 二级菜单：展示当前选中应用的子菜单 */}
         <Sidebar
           collapsible='none'
-          className='w-auto min-w-0 flex-1 group-data-[collapsible=icon]:hidden'
+          className='w-auto min-w-0 flex-1 border-r group-data-[collapsible=icon]:hidden'
         >
-          <SidebarHeader className='px-3 pt-2.5 pb-2'>
-            <div className='flex items-center gap-2.5 px-0.5 py-0.5'>
-              <div className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/12 text-brand ring-1 ring-brand/20'>
-                <activeMeta.icon className='size-3.5' />
-              </div>
-              <div className='min-w-0 flex-1'>
-                <p className='truncate text-[13px] leading-tight font-semibold tracking-tight text-foreground'>
-                  {activeMeta.label}
-                </p>
-                <p className='mt-0.5 truncate text-[11px] leading-tight text-muted-foreground/75 tabular-nums'>
-                  {menu.subtitle}
-                </p>
-              </div>
-            </div>
-            <div
-              aria-hidden='true'
-              className='mt-2 h-px bg-gradient-to-r from-foreground/[0.08] via-foreground/[0.04] to-transparent'
-            />
-          </SidebarHeader>
+          {menu ? (
+            <>
+              <SidebarHeader className='px-3 pt-2.5 pb-2'>
+                <div className='flex items-center gap-2.5 px-0.5 py-0.5'>
+                  <div className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/12 text-brand ring-1 ring-brand/20'>
+                    <activeMeta.icon className='size-3.5' />
+                  </div>
+                  <div className='min-w-0 flex-1'>
+                    <p className='truncate text-[13px] leading-tight font-semibold tracking-tight text-foreground'>
+                      {activeMeta.label}
+                    </p>
+                    <p className='mt-0.5 truncate text-[11px] leading-tight text-muted-foreground/75 tabular-nums'>
+                      {menu.subtitle}
+                    </p>
+                  </div>
+                </div>
+                <div
+                  aria-hidden='true'
+                  className='mt-2 h-px bg-gradient-to-r from-foreground/[0.08] via-foreground/[0.04] to-transparent'
+                />
+              </SidebarHeader>
 
-          <SidebarContent className='px-2 py-1'>
-            <SidebarMenuGroups
-              menu={menu}
-              app={selectedApp}
-              current={routeApp}
-              closeMobile={closeMobile}
-            />
-          </SidebarContent>
+              <SidebarContent className='px-2 py-1'>
+                <SidebarMenuGroups
+                  menu={menu}
+                  app={selectedApp}
+                  current={routeApp}
+                  closeMobile={closeMobile}
+                />
+              </SidebarContent>
+            </>
+          ) : (
+            <LibrarySidebar closeMobile={closeMobile} />
+          )}
         </Sidebar>
       </div>
     </Sidebar>
