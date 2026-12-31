@@ -187,6 +187,7 @@ export function ImageStudio({
     return restored && providers[imageModels[restored.id].provider] ? restored : undefined
   })
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
+  const promptRef = useRef<HTMLTextAreaElement>(null)
   const [saved, setPreferences] = useState(() => {
     const saved = readPreferences()
     if (initial) {
@@ -315,7 +316,6 @@ export function ImageStudio({
           images: references.map((item) => item.dataUrl),
         },
       })
-      setPrompt('')
       setReferences([])
       setResults(records)
       setSelected(undefined)
@@ -368,8 +368,27 @@ export function ImageStudio({
           <CardContent className='flex min-h-0 flex-col overflow-y-auto overscroll-contain'>
             <form className='flex min-h-0 flex-col gap-4' onSubmit={onSubmit}>
               <div className='flex shrink-0 flex-col gap-2'>
-                <Label htmlFor='image-prompt'>画面描述</Label>
+                <div className='flex h-6 items-center justify-between'>
+                  <Label htmlFor='image-prompt'>画面描述</Label>
+                  {prompt && (
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='xs'
+                      className='text-muted-foreground'
+                      aria-label='清空画面描述'
+                      onClick={() => {
+                        setPrompt('')
+                        promptRef.current?.focus()
+                      }}
+                    >
+                      <X />
+                      清空
+                    </Button>
+                  )}
+                </div>
                 <Textarea
+                  ref={promptRef}
                   id='image-prompt'
                   required
                   placeholder='描述想要的画面；不指定比例时由模型自行判断'
