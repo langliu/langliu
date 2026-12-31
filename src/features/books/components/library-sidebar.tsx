@@ -1,10 +1,10 @@
+import { ContextMenu } from '@base-ui/react/context-menu'
 import { Link, useLoaderData, useRouter, useSearch } from '@tanstack/react-router'
 import {
   BookOpen,
   Check,
   CircleArrowRight,
   CircleCheck,
-  Ellipsis,
   LibraryBig,
   Menu,
   Pencil,
@@ -17,11 +17,9 @@ import { useState } from 'react'
 import { ConfirmDialog } from '~/components/confirm-dialog'
 import { Button } from '~/components/ui/button'
 import {
-  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
 import { Input } from '~/components/ui/input'
 import { SidebarContent } from '~/components/ui/sidebar'
@@ -101,30 +99,28 @@ export function LibrarySidebar({ closeMobile }: { closeMobile: () => void }) {
       <nav aria-label='我的藏书' className='flex flex-col gap-1'>
         <h2 className='mb-2 px-3 text-base font-bold'>我的藏书</h2>
         {library.collections.map(({ id, name }) => (
-          <div key={id} className='flex items-center'>
-            {link(id, name, Menu)}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button size='icon-sm' variant='ghost' aria-label={`管理藏书「${name}」`} />
-                }
-              >
-                <Ellipsis />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end'>
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setEditing({ id, name })}>
-                    <Pencil />
-                    重新命名
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant='destructive' onClick={() => setDeleting({ id, name })}>
-                    <Trash2 />
-                    删除藏书
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <ContextMenu.Root key={id}>
+            <ContextMenu.Trigger className='flex min-w-0'>
+              {link(id, name, Menu)}
+            </ContextMenu.Trigger>
+            <DropdownMenuContent
+              side='right'
+              align='start'
+              className='w-36'
+              aria-label={`管理藏书「${name}」`}
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setEditing({ id, name })}>
+                  <Pencil />
+                  重新命名
+                </DropdownMenuItem>
+                <DropdownMenuItem variant='destructive' onClick={() => setDeleting({ id, name })}>
+                  <Trash2 />
+                  删除藏书
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </ContextMenu.Root>
         ))}
         {editing ? (
           <form

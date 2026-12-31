@@ -61,7 +61,7 @@ function validated<T extends z.ZodType>(schema: T) {
 const collectionName = z.string().trim().min(1, '请填写藏书名称').max(100, '藏书名称最多 100 个字')
 const bookFlag = { bookId: idSchema, enabled: z.boolean() }
 const libraryActionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('create'), name: collectionName }),
+  z.object({ type: z.literal('create'), name: collectionName, bookId: idSchema.optional() }),
   z.object({ type: z.literal('rename'), id: idSchema, name: collectionName }),
   z.object({ type: z.literal('delete'), id: idSchema }),
   z.object({ type: z.literal('membership'), id: idSchema, ...bookFlag }),

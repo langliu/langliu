@@ -7,6 +7,7 @@ import {
   Ellipsis,
   Heart,
   Link2,
+  ListPlus,
   Pencil,
   Trash2,
 } from 'lucide-react'
@@ -16,11 +17,9 @@ import { ConfirmDialog } from '~/components/confirm-dialog'
 import { Button } from '~/components/ui/button'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
@@ -38,16 +37,19 @@ import { BookForm } from './book-form'
 const coverLinkClass =
   'relative block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
-export function BookGrid({ books, library }: { books: BookSummary[]; library: Library }) {
+export function BookGrid({
+  books,
+  library,
+  onAddToCollection,
+}: {
+  books: BookSummary[]
+  library: Library
+  onAddToCollection: (book: BookSummary) => void
+}) {
   const membership = useMemo(
     () => ({
       finished: new Set(library.finished),
       wanted: new Set(library.wanted),
-      collections: library.collections.map(({ id, name, bookIds }) => ({
-        id,
-        name,
-        bookIds: new Set(bookIds),
-      })),
     }),
     [library],
   )
@@ -231,32 +233,13 @@ export function BookGrid({ books, library }: { books: BookSummary[]; library: Li
                           <CircleCheck />
                           {finished ? '撤销已读完' : '标记为已读完'}
                         </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuGroup>
-                        <DropdownMenuLabel>添加到藏书</DropdownMenuLabel>
-                        {library.collections.length === 0 ? (
-                          <DropdownMenuItem disabled>请先在侧栏新建藏书</DropdownMenuItem>
-                        ) : (
-                          membership.collections.map((collection) => (
-                            <DropdownMenuCheckboxItem
-                              key={collection.id}
-                              checked={collection.bookIds.has(book.id)}
-                              // 不关闭菜单，方便一次勾选多个藏书
-                              closeOnClick={false}
-                              onCheckedChange={(enabled) =>
-                                void change({
-                                  type: 'membership',
-                                  id: collection.id,
-                                  bookId: book.id,
-                                  enabled,
-                                })
-                              }
-                            >
-                              <span className='truncate'>{collection.name}</span>
-                            </DropdownMenuCheckboxItem>
-                          ))
-                        )}
+                        <DropdownMenuItem
+                          aria-haspopup='dialog'
+                          onClick={() => onAddToCollection(book)}
+                        >
+                          <ListPlus />
+                          添加到藏书
+                        </DropdownMenuItem>
                       </DropdownMenuGroup>
                       <DropdownMenuSeparator />
                       <DropdownMenuGroup>

@@ -9,6 +9,7 @@ import { cn } from '~/lib/utils'
 
 import { currentShelf, shelfBookIds, type Library } from '../library'
 import { type BookStatus, type BookSummary, bookStatuses, bookStatusLabels } from '../model'
+import { AddToCollectionDialog } from './add-to-collection-dialog'
 import { BookForm } from './book-form'
 import { BookGrid } from './book-grid'
 import { ImportSheet } from './import-sheet'
@@ -24,6 +25,7 @@ export function BookList({
   shelf?: string
 }) {
   const router = useRouter()
+  const [collecting, setCollecting] = useState<BookSummary | null>(null)
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const [query, setQuery] = useState('')
@@ -109,7 +111,7 @@ export function BookList({
           </div>
         )}
         {filtered.length ? (
-          <BookGrid books={filtered} library={library} />
+          <BookGrid books={filtered} library={library} onAddToCollection={setCollecting} />
         ) : (
           <div className='flex flex-1 flex-col items-center justify-center gap-3 py-20 text-center'>
             <BookOpen className='size-10 text-muted-foreground' />
@@ -149,6 +151,13 @@ export function BookList({
           </div>
         )}
       </div>
+      {collecting && (
+        <AddToCollectionDialog
+          book={collecting}
+          collections={library.collections}
+          onClose={() => setCollecting(null)}
+        />
+      )}
       <BookForm open={creating} onOpenChange={setCreating} book={null} onSaved={onCreated} />
       <ImportSheet
         open={importing}

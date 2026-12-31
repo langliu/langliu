@@ -96,13 +96,25 @@ export async function changeLibrary(
   action: LibraryAction,
 ): Promise<boolean> {
   switch (action.type) {
-    case 'create':
-      await db.insert(bookCollection).values({
-        id: crypto.randomUUID(),
-        userId: ownerId,
-        name: action.name,
-      })
+    case 'create': {
+      const id = crypto.randomUUID()
+      const create = db.insert(bookCollection).values({ id, userId: ownerId, name: action.name })
+      if (action.bookId === undefined) {
+        await create
+      } else {
+        const [found] = await db
+          .select({ id: book.id })
+          .from(book)
+          .where(eq(book.id, action.bookId))
+        if (!found) return false
+        // 弹窗新建时一并加入当前图书，写入失败不会留下空书单。
+        await db.batch([
+          create,
+          db.insert(bookCollectionBook).values({ collectionId: id, bookId: action.bookId }),
+        ])
+      }
       return true
+    }
     case 'rename': {
       const renamed = await db
         .update(bookCollection)

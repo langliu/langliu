@@ -351,3 +351,20 @@ await test('工作台只返回本人最近的两本书，同秒按书架顺序�
     ['n3'],
   )
 })
+
+await test('从书库弹窗新建藏书时自动加入当前图书，图书失效时不创建空书单', async () => {
+  const { db } = setup()
+  assert.equal(
+    await changeLibrary(db, 'user-a', { type: 'create', name: '诗歌', bookId: 'n1' }),
+    true,
+  )
+  assert.equal(
+    await changeLibrary(db, 'user-a', { type: 'create', name: '无效', bookId: 'missing' }),
+    false,
+  )
+  assert.deepEqual(
+    (await collectionsOf(db, 'user-a')).map(({ name, bookIds }) => ({ name, bookIds })),
+    [{ name: '诗歌', bookIds: ['n1'] }],
+  )
+  assert.deepEqual(await collectionsOf(db, 'user-b'), [])
+})
